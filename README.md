@@ -4,13 +4,15 @@ A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server 
 
 ## What It Can Do
 
-- **Inspect characters & equipped gear** (`get_characters`, `get_equipped`)
-- **Search your entire account** (`search_inventory`) — filter by weapon/armor name, slot, rarity, damage type, location (Vault, Postmaster, any character), or perk
+- **Inspect characters, equipped gear & armor stats** (`get_characters`, `get_equipped`, `get_armor_stats`) — fetches live `ItemStats` (component `304`) rolls and totals across equipped armor and Vault
+- **Search your entire account** (`search_inventory`) — filter by weapon/armor name, slot, rarity, damage type, location (Vault, Postmaster, any character), perk, or minimum armor stat total
+- **Browse & check Obsidian Build Library** (`list_builds`, `get_build`, `check_build_readiness`) — reads `vault/Builds/` notes and diffs them against your inventory (matched pieces, `alts` substitutions, missing `core`/flex gear, and armor set coverage)
+- **Postmaster Watch & Auto-Rescue** (`check_postmaster`, `rescue_postmaster`) — monitors Postmaster capacity (out of 21), flags at-risk Exotics & endgame materials, and safely pulls items to your character or Vault (auto-clearing full pockets, skipping Engrams, with `dry_run` preview)
 - **Transfer gear anywhere** (`transfer_item`) — automatically handles Postmaster pulls and multi-hop transfers (Character A → Vault → Character B). **Works even mid-raid / mid-activity!**
 - **Equip items & in-game loadouts** (`equip_items`, `list_ingame_loadouts`, `equip_ingame_loadout`)
 - **Swap mods, shaders, ornaments & subclass aspects/fragments** (`get_item_sockets`, `search_mods_and_plugs`, `swap_socket_plug`)
 - **Equip DIM-saved or custom JSON loadouts** (`list_dim_loadouts`, `equip_dim_loadout`) — handles cross-slot Exotic swaps automatically by equipping Legendaries first
-- **Local Manifest cache** (`refresh_manifest`) — caches item, mod, and loadout names locally in SQLite for fast lookups
+- **Local Manifest cache** (`refresh_manifest`) — caches item, mod, stat, and loadout names locally in SQLite for fast lookups
 
 > **Bungie API Game-State Rule:** Just like DIM, Bungie only allows *equipping* gear and *swapping mods* when your character is **in Orbit, in a Social Space (Tower/HELM), or offline**. **Item transfers still work mid-activity** — so mid-encounter you can still tell your assistant *"pull my Lament from the vault"* and click it in-game.
 
