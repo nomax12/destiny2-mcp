@@ -1,0 +1,137 @@
+# Destiny 2 MCP Server
+
+A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server that connects directly to the **Bungie.net Destiny 2 API** (with optional DIM Export JSON loadout support) so your AI assistant (Antigravity, Claude Desktop, Cursor, etc.) can search your vault, move gear across characters, swap mods/subclasses, and equip builds on the fly.
+
+## What It Can Do
+
+- **Inspect characters & equipped gear** (`get_characters`, `get_equipped`)
+- **Search your entire account** (`search_inventory`) — filter by weapon/armor name, slot, rarity, damage type, location (Vault, Postmaster, any character), or perk
+- **Transfer gear anywhere** (`transfer_item`) — automatically handles Postmaster pulls and multi-hop transfers (Character A → Vault → Character B). **Works even mid-raid / mid-activity!**
+- **Equip items & in-game loadouts** (`equip_items`, `list_ingame_loadouts`, `equip_ingame_loadout`)
+- **Swap mods, shaders, ornaments & subclass aspects/fragments** (`get_item_sockets`, `search_mods_and_plugs`, `swap_socket_plug`)
+- **Equip DIM-saved or custom JSON loadouts** (`list_dim_loadouts`, `equip_dim_loadout`) — handles cross-slot Exotic swaps automatically by equipping Legendaries first
+- **Local Manifest cache** (`refresh_manifest`) — caches item, mod, and loadout names locally in SQLite for fast lookups
+
+> **Bungie API Game-State Rule:** Just like DIM, Bungie only allows *equipping* gear and *swapping mods* when your character is **in Orbit, in a Social Space (Tower/HELM), or offline**. **Item transfers still work mid-activity** — so mid-encounter you can still tell your assistant *"pull my Lament from the vault"* and click it in-game.
+
+---
+
+## Setup Guide (~5 minutes)
+
+### 1. Clone & install dependencies
+
+Requires **Python 3.11+**.
+
+```bash
+git clone https://github.com/nomax12/destiny2-mcp.git
+cd destiny2-mcp
+python -m venv .venv
+```
+
+Activate and install:
+
+- **Windows (PowerShell):**
+  ```powershell
+  .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+  ```
+- **macOS / Linux:**
+  ```bash
+  .venv/bin/python -m pip install -r requirements.txt
+  ```
+
+### 2. Register a free personal app on Bungie.net
+
+Go to **https://www.bungie.net/en/Application** and click **Create New App**:
+
+- **Application Name:** `Destiny 2 MCP` (anything you like)
+- **Website:** Any valid `https://` domain with a TLD (Bungie's form rejects `localhost` here — e.g. `https://example.com` or your own domain)
+- **Application Status:** `Private`
+- **OAuth Client Type:** **`Confidential`**
+- **Redirect URL:** `https://example.com/d2-callback` *(or your own domain — it does **not** need to host a real page; a 404 is completely fine!)*
+- **Scope:** Check:
+  - **Move or equip Destiny gear and other items** (`MoveEquipDestinyItems`)
+  - **Read your Destiny 2 information...** (`ReadBasicUserProfile`, `ReadDestinyInventoryAndVault`)
+- **Origin Header:** `*` (or leave blank)
+
+Save the app and copy your **API Key**, **OAuth client_id**, and **OAuth client_secret**.
+
+### 3. Configure `.env`
+
+Copy `.env.example` to `.env` and fill in your credentials:
+
+```env
+BUNGIE_API_KEY=your_api_key_here
+BUNGIE_CLIENT_ID=your_oauth_client_id_here
+BUNGIE_CLIENT_SECRET=your_oauth_client_secret_here
+BUNGIE_REDIRECT_URI=https://example.com/d2-callback
+
+# Optional: path to a DIM Export Data JSON file (DIM -> Settings -> Export Data)
+DIM_EXPORT_PATH=
+```
+
+### 4. Run the one-time Bungie OAuth login
+
+- **Windows:**
+  ```powershell
+  .\.venv\Scripts\python.exe auth.py
+  ```
+- **macOS / Linux:**
+  ```bash
+  .venv/bin/python auth.py
+  ```
+
+Your browser will open Bungie.net. Click **Approve** — Bungie will redirect you to `https://example.com/d2-callback?code=...`. Even if that page shows a 404, copy the **entire URL from your browser's address bar** and paste it into the terminal prompt.
+
+Your tokens are saved locally to `data/tokens.json` and auto-refresh automatically after that.
+
+*(Alternative: pass the URL directly via `python auth.py --code "<paste full URL>"`.)*
+
+### 5. Connect to your MCP client
+
+Add this to your MCP config file (for **Antigravity**: `~/.gemini/config/mcp_config.json`; for **Claude Desktop**: `claude_desktop_config.json`):
+
+**Windows:**
+```json
+{
+  "mcpServers": {
+    "destiny2": {
+      "command": "C:\\path\\to\\destiny2-mcp\\.venv\\Scripts\\python.exe",
+      "args": ["C:\\path\\to\\destiny2-mcp\\server.py"]
+    }
+  }
+}
+```
+
+**macOS / Linux:**
+```json
+{
+  "mcpServers": {
+    "destiny2": {
+      "command": "/path/to/destiny2-mcp/.venv/bin/python",
+      "args": ["/path/to/destiny2-mcp/server.py"]
+    }
+  }
+}
+```
+
+Restart or refresh your MCP servers, and you're live!
+
+---
+
+## Optional: Using DIM Loadouts or Custom Build Files
+
+- In **Destiny Item Manager**, go to **Settings → Export Data** to download your `dim-data.json`.
+- Point `DIM_EXPORT_PATH` in `.env` to that JSON file.
+- You can also ask your AI assistant to inspect your vault & inventory and generate a custom loadouts JSON file in the same format!
+
+## Example Prompts
+
+- *"Show me my Destiny 2 characters and what my Warlock has equipped."*
+- *"Search my vault for Solar energy weapons with Incandescent."*
+- *"Pull my Gjallarhorn and Cartesian Coordinate from the vault to my Warlock."*
+- *"Equip my in-game Solar loadout."*
+- *"Build me 5 Warlock loadouts from my vault and save them so I can swap on the fly."*
+
+## Security Note
+
+Never commit `.env`, `data/`, or `certs/` — they are already in `.gitignore` and contain your Bungie API secret and OAuth tokens.
