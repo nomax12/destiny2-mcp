@@ -45,5 +45,34 @@ class FrontmatterAndParsing(unittest.TestCase):
         self.assertIn("expected exactly one d2-build block, found 2", validate_text(extra))
 
 
+class BlockRules(unittest.TestCase):
+    def test_class_must_match_frontmatter(self):
+        errors = validate_text(broken("schema: 1\nclass: Titan", "schema: 1\nclass: Hunter"))
+        self.assertIn("d2-build.class: must match frontmatter class 'Titan'", errors)
+
+    def test_weapon_needs_hash(self):
+        errors = validate_text(broken("    hash: 3049715579\n", ""))
+        self.assertIn("d2-build.weapons.kinetic: hash must be an integer", errors)
+
+    def test_piece_needs_bool_core(self):
+        errors = validate_text(broken("{name: High Lift,       core: false", "{name: High Lift,       core: maybe"))
+        self.assertIn("d2-build.subclass.movement: core must be true or false", errors)
+
+    def test_piece_needs_role(self):
+        errors = validate_text(broken("{name: Facet of Ruin,       core: true,  role: bigger Stasis shatters}",
+                                      "{name: Facet of Ruin,       core: true}"))
+        self.assertIn("d2-build.subclass.fragments[1]: missing role", errors)
+
+    def test_unknown_stat(self):
+        errors = validate_text(broken("{stat: Melee}", "{stat: Speed}"))
+        self.assertIn("d2-build.stats.priority[1]: unknown stat 'Speed'", errors)
+
+    def test_missing_armor_slot(self):
+        errors = validate_text(broken(
+            "    legs:      {name: Swordmaster's Greaves, hash: 2639123099, mods: [Minor Melee Mod, Kinetic Weapon Surge, Kinetic Weapon Surge, Stacks on Stacks], tuning: +Weapons / -Health}\n",
+            ""))
+        self.assertIn("d2-build.armor.pieces.legs: missing", errors)
+
+
 if __name__ == "__main__":
     unittest.main()
