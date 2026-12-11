@@ -82,6 +82,35 @@ ARMOR_BUCKET_HASHES = {
     1585787867,  # class
 }
 
+WEAPON_BUCKET_HASHES = {
+    1498876634,  # kinetic
+    2465295065,  # energy
+    953998645,   # power
+}
+
+# Common DestinyVendorDefinition hashes
+VENDOR_HASHES = {
+    "banshee": 672118013,   # Banshee-44 (Gunsmith)
+    "ada": 350061650,       # Ada-1
+    "xur": 2190858386,      # Xûr
+    "rahool": 2255782930,   # Master Rahool
+    "zavala": 69482069,     # Commander Zavala
+    "shaxx": 3603221665,    # Lord Shaxx
+    "drifter": 248695599,   # The Drifter
+    "saint14": 765357505,   # Saint-14
+}
+
+VENDOR_DISPLAY_NAMES = {
+    672118013: "Banshee-44",
+    350061650: "Ada-1",
+    2190858386: "Xûr",
+    2255782930: "Master Rahool",
+    69482069: "Commander Zavala",
+    3603221665: "Lord Shaxx",
+    248695599: "The Drifter",
+    765357505: "Saint-14",
+}
+
 
 @dataclass
 class Settings:

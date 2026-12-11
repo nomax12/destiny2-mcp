@@ -7,6 +7,7 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
+from destiny2_mcp.activity_prep import check_champion_and_dungeon_prep
 from destiny2_mcp.build_library import (
     check_build_against_inventory,
     find_build,
@@ -40,6 +41,8 @@ from destiny2_mcp.stats import (
     get_stats_map,
     sum_armor_stats,
 )
+from destiny2_mcp.vault_cleaner import analyze_vault
+from destiny2_mcp.vendors import inspect_vendors
 
 mcp = MCPServer("destiny2")
 
@@ -860,6 +863,142 @@ async def rescue_postmaster(
         dry_run=dry_run,
     )
     return _json(result)
+
+
+@mcp.tool()
+async def analyze_vault_cleaner(
+    category: str = "all",
+    min_duplicates: int = 2,
+    low_stat_threshold: int = 60,
+    include_characters: bool = True,
+    limit: int = 25,
+) -> str:
+    """Analyze Vault usage, find duplicate weapon/armor rolls side by side, and flag low-stat unlocked armor.
+
+    Pair with `set_item_lock` to lock keepers or unlock shard candidates.
+
+    Args:
+        category: 'all' (default), 'weapons', or 'armor'.
+        min_duplicates: Minimum number of copies to report as a duplicate group (default 2).
+        low_stat_threshold: Flag unlocked legendary armor below this total stat roll (default 60; set 0 to skip).
+        include_characters: If True (default), also include items on characters when detecting duplicates.
+        limit: Max duplicate groups and low-stat armor items to return (default 25).
+    """
+    await _ensure_manifest()
+    profile = await _client.get_profile([102, 200, 201, 205, 300, ITEM_STATS_COMPONENT, 305])
+    report = analyze_vault(
+        profile,
+        _manifest,
+        category=category,
+        min_duplicates=min_duplicates,
+        low_stat_threshold=low_stat_threshold,
+        include_characters=include_characters,
+        limit=limit,
+    )
+    return _json(report)
+
+
+@mcp.tool()
+async def set_item_lock(
+    item_instance_id: str,
+    locked: bool,
+    character: str = "active",
+) -> str:
+    """Lock or unlock an instanced weapon or armor piece (helpful after vault cleanup).
+
+    Args:
+        item_instance_id: The item's unique itemInstanceId.
+        locked: True to lock the item, False to unlock it.
+        character: 'titan', 'hunter', 'warlock', 'active', or a characterId (used for API context).
+    """
+    cid, cdata = await _resolve_character(character)
+    res = await _client.set_lock_state(
+        item_instance_id=item_instance_id,
+        character_id=cid,
+        locked=locked,
+    )
+    return _json(
+        {
+            "status": "ok",
+            "itemInstanceId": item_instance_id,
+            "locked": locked,
+            "character": CLASS_NAMES.get(int(cdata.get("classType", 3)), cid),
+            "response": res,
+        }
+    )
+
+
+@mcp.tool()
+async def check_vendors(
+    vendor: str = "featured",
+    character: str = "active",
+    gear_only: bool = True,
+) -> str:
+    """Check live vendor inventories (Banshee-44, Ada-1, Xûr, etc.) with rolled perks/stats and Build Library matches.
+
+    Highlights any weapons or armor currently sold that match a build (or its `alts`) in `vault/Builds/`.
+
+    Args:
+        vendor: 'featured' (Banshee-44, Ada-1, Xûr), 'all', or a specific vendor name ('banshee', 'ada', 'xur', 'rahool', 'zavala', 'shaxx', 'drifter', 'saint14').
+        character: 'titan', 'hunter', 'warlock', 'active', or a characterId.
+        gear_only: If True (default), filter sales to weapons and armor.
+    """
+    await _ensure_manifest()
+    profile = await _client.get_profile([102, 200, 201, 205])
+    cid, cdata = await _resolve_character(character, profile=profile)
+
+    owned_hashes: set[int] = set()
+    for it in ((profile.get("profileInventory") or {}).get("data") or {}).get("items", []):
+        owned_hashes.add(int(it["itemHash"]))
+    for section in ("characterEquipment", "characterInventories"):
+        for _, ch in ((profile.get(section) or {}).get("data") or {}).items():
+            for it in ch.get("items", []):
+                owned_hashes.add(int(it["itemHash"]))
+
+    vendors_resp = await _client.get_vendors(character_id=cid)
+    report = inspect_vendors(
+        vendors_resp,
+        _manifest,
+        vendor_filter=vendor,
+        owned_hashes=owned_hashes,
+        gear_only=gear_only,
+    )
+    report["characterId"] = cid
+    report["class"] = CLASS_NAMES.get(int(cdata.get("classType", 3)), "Unknown")
+    return _json(report)
+
+
+@mcp.tool()
+async def check_dungeon_prep(
+    character: str = "active",
+    required_champions: list[str] | None = None,
+    activity_surge: str = "",
+    activity_name: str = "",
+) -> str:
+    """Check a character's equipped loadout for Champion counters, elemental surge alignment, and dungeon survivability.
+
+    Inspects intrinsic weapon breakers, active perks/artifact mods, subclass verbs, chest resist mods,
+    orb/sustain mods, and equipped armor stat totals (component 304).
+
+    Args:
+        character: 'titan', 'hunter', 'warlock', 'active', or a characterId.
+        required_champions: Optional list of Champion types needed, e.g. ['Barrier', 'Overload'] or ['Overload', 'Unstoppable']. Defaults to all three.
+        activity_surge: Optional elemental surge to verify alignment, e.g. 'Solar', 'Arc', 'Void', 'Stasis', 'Strand'.
+        activity_name: Optional label for the dungeon/GM/raid encounter (e.g., 'Warlord\\'s Ruin', 'GM Nightfall').
+    """
+    await _ensure_manifest()
+    profile = await _client.get_profile([200, 205, 300, ITEM_STATS_COMPONENT, 305])
+    cid, _ = await _resolve_character(character, profile=profile)
+
+    report = check_champion_and_dungeon_prep(
+        profile,
+        _manifest,
+        character_id=cid,
+        required_champions=required_champions,
+        activity_surge=activity_surge,
+        activity_name=activity_name,
+    )
+    return _json(report)
 
 
 @mcp.tool()

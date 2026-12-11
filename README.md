@@ -8,6 +8,9 @@ A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server 
 - **Search your entire account** (`search_inventory`) — filter by weapon/armor name, slot, rarity, damage type, location (Vault, Postmaster, any character), perk, or minimum armor stat total
 - **Browse & check Obsidian Build Library** (`list_builds`, `get_build`, `check_build_readiness`) — reads `vault/Builds/` notes and diffs them against your inventory (matched pieces, `alts` substitutions, missing `core`/flex gear, and armor set coverage)
 - **Postmaster Watch & Auto-Rescue** (`check_postmaster`, `rescue_postmaster`) — monitors Postmaster capacity (out of 21), flags at-risk Exotics & endgame materials, and safely pulls items to your character or Vault (auto-clearing full pockets, skipping Engrams, with `dry_run` preview)
+- **Vault Cleaner & Lock Management** (`analyze_vault_cleaner`, `set_item_lock`) — reports Vault capacity, groups duplicate weapons/armor side by side with perks & stats, flags unlocked low-stat legendary armor, and lets you lock keepers or unlock shard candidates
+- **Vendor Roll & Build Library Checker** (`check_vendors`) — inspects Banshee-44, Ada-1, Xûr, and other vendors with rolled perks/stats and highlights items wanted by saved builds in `vault/Builds/`
+- **Champion & Dungeon Prep Checker** (`check_dungeon_prep`) — audits your equipped loadout for Anti-Barrier/Overload/Unstoppable coverage (intrinsic breakers, perks/artifact mods, subclass verbs), elemental surge alignment, chest resist mods, and orb/sustain mods
 - **Transfer gear anywhere** (`transfer_item`) — automatically handles Postmaster pulls and multi-hop transfers (Character A → Vault → Character B). **Works even mid-raid / mid-activity!**
 - **Equip items & in-game loadouts** (`equip_items`, `list_ingame_loadouts`, `equip_ingame_loadout`)
 - **Swap mods, shaders, ornaments & subclass aspects/fragments** (`get_item_sockets`, `search_mods_and_plugs`, `swap_socket_plug`)
