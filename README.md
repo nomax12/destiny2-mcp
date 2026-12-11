@@ -132,6 +132,19 @@ Restart or refresh your MCP servers, and you're live!
 - *"Equip my in-game Solar loadout."*
 - *"Build me 5 Warlock loadouts from my vault and save them so I can swap on the fly."*
 
+## Build Library (Obsidian vault)
+
+`vault/` is an Obsidian vault of shareable builds. Open the folder in Obsidian with "Open folder as vault".
+
+- Builds live in `vault/Builds/<Class>/<Build Name>.md`. Start a new one from the **Build** template (command palette → "Templates: Insert template").
+- The format is defined in [`docs/superpowers/specs/2026-12-11-build-note-format-design.md`](docs/superpowers/specs/2026-12-11-build-note-format-design.md). Each note records what the build uses and why: every piece has a role, a core/flex flag and optional alternatives, so an assistant can substitute when a player is missing something.
+- Example: [`vault/Builds/Titan/Stronghold Swordmaster.md`](vault/Builds/Titan/Stronghold%20Swordmaster.md).
+- Check your notes before opening a pull request:
+
+  ```bash
+  python tools/validate_builds.py
+  ```
+
 ## Security Note
 
 Never commit `.env`, `data/`, or `certs/` — they are already in `.gitignore` and contain your Bungie API secret and OAuth tokens.

@@ -1,0 +1,25 @@
+.semantic-smart-linker-view {
+  padding: 12px;
+}
+
+.semantic-smart-linker-view .ssl-value {
+  font-weight: 600;
+  margin-left: 8px;
+}
+
+.semantic-smart-linker-view .ssl-row {
+  margin: 12px 0;
+}
+
+.semantic-smart-linker-view .ssl-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 16px 0;
+}
+
+.semantic-smart-linker-view .ssl-stats {
+  font-size: 0.9em;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+}
