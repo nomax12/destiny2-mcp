@@ -178,3 +178,27 @@ def validate_text(text: str) -> list[str]:
     errors += _nulls(block, "d2-build")
     errors += _check_block(block, fm)
     return errors
+
+
+def main(argv: list[str]) -> int:
+    from pathlib import Path
+
+    paths = [Path(a) for a in argv] or sorted(Path("vault/Builds").rglob("*.md"))
+    failed = 0
+    for path in paths:
+        errors = validate_text(path.read_text(encoding="utf-8"))
+        if errors:
+            failed += 1
+            print(f"FAIL {path}")
+            for error in errors:
+                print(f"  - {error}")
+        else:
+            print(f"ok   {path}")
+    print(f"{len(paths) - failed}/{len(paths)} build notes valid")
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    import sys
+
+    sys.exit(main(sys.argv[1:]))

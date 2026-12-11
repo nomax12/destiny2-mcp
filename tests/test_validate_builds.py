@@ -74,5 +74,23 @@ class BlockRules(unittest.TestCase):
         self.assertIn("d2-build.armor.pieces.legs: missing", errors)
 
 
+class Cli(unittest.TestCase):
+    def test_cli_passes_on_example_and_fails_on_broken_note(self):
+        import subprocess
+        import tempfile
+
+        script = str(ROOT / "tools/validate_builds.py")
+        ok = subprocess.run([sys.executable, script, str(ROOT / "vault/Builds/Titan/Stronghold Swordmaster.md")],
+                            capture_output=True, text=True)
+        self.assertEqual(ok.returncode, 0, ok.stdout + ok.stderr)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp) / "Bad.md"
+            bad.write_text(broken("status: draft", "status: done"), encoding="utf-8")
+            fail = subprocess.run([sys.executable, script, str(bad)], capture_output=True, text=True)
+        self.assertEqual(fail.returncode, 1)
+        self.assertIn("status must be one of", fail.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()
