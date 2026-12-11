@@ -270,6 +270,42 @@ class BungieClient:
             },
         )
 
+    async def set_lock_state(
+        self,
+        *,
+        item_instance_id: str,
+        character_id: str,
+        locked: bool,
+    ) -> Any:
+        """Lock or unlock an instanced item on the account."""
+        membership_type, _ = await self.get_primary_membership()
+        return await self.request(
+            "POST",
+            "/Destiny2/Actions/Items/SetLockState/",
+            json_body={
+                "state": bool(locked),
+                "itemId": str(item_instance_id),
+                "characterId": str(character_id),
+                "membershipType": membership_type,
+            },
+        )
+
+    async def get_vendors(
+        self,
+        *,
+        character_id: str,
+        components: list[int] | None = None,
+    ) -> dict[str, Any]:
+        """Fetch live vendor inventories and sales for a character (default components 400,402,300,304,305)."""
+        membership_type, membership_id = await self.get_primary_membership()
+        comps = components or [400, 402, 300, 304, 305]
+        comp_str = ",".join(str(c) for c in comps)
+        return await self.request(
+            "GET",
+            f"/Destiny2/{membership_type}/Profile/{membership_id}/Character/{character_id}/Vendors/",
+            params={"components": comp_str},
+        )
+
     async def locate_instance(
         self, item_instance_id: str, profile: dict[str, Any] | None = None
     ) -> dict[str, Any] | None:
