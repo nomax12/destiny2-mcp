@@ -1,0 +1,10 @@
+{
+  "threshold": 0.7,
+  "maxLinks": 2,
+  "liveUpdate": true,
+  "fallbackClosest": true,
+  "noteRoot": "",
+  "embeddingDir": ".smart-env/smart_sources",
+  "embeddingModel": "TaylorAI/bge-micro-v2",
+  "applyOnLoad": false
+}

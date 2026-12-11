@@ -1,0 +1,9 @@
+{
+  "id": "semantic-smart-linker",
+  "name": "Semantic Smart Linker",
+  "version": "0.1.0",
+  "minAppVersion": "1.4.0",
+  "description": "Applies Smart Connections embedding neighbors as generated wikilinks with a live threshold control.",
+  "author": "OpenAI Codex",
+  "isDesktopOnly": true
+}
