@@ -209,6 +209,6 @@ A note is valid when:
 
 ## Known limits
 
-- Armor 3.0 stat names were checked against mod names in the manifest (December 2026). Five of the six appeared there (Weapons, Health, Class, Grenade, Melee); Super is assumed. Check all six against the stat definitions once the MCP server runs, and again after major game updates.
+- All six Armor 3.0 stat names were confirmed in the manifest's stat definitions (December 2026). Check them again after major game updates.
 - Season names are not stored; the artifact name identifies the season.
 - Weapon perks and armor rolls must come from the author or, later, from the MCP server's inventory data.
