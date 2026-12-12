@@ -72,7 +72,7 @@ armor:
     name: Stronghold
     hash: 512777670
     core: true
-    role: sword guarding defense, pairs with Swordmaster 4pc
+    role: sword guarding defense, Restoration after blocking, pairs with Swordmaster 4pc
     alts: []
   set:
     name: Swordmaster
@@ -114,11 +114,14 @@ Close range with Praxic Blade out. Kinetic sword kills make Orbs (Kinetic Siphon
 
 - **No Praxic Blade:** the build loses its core. Take a Kinetic special sword if one exists, and if not, switch the armor and Surge mods to match whichever sword you use.
 - **Missing Swordmaster pieces:** fewer than 2 pieces loses both bonuses, 2 or 3 keeps Balestra only. Fill the gaps with high-Weapons pieces.
+- **Possible conflict (claimed):** [[Resist stacks cancel Facet of Protection]]. Stronghold is said to give Resist while blocking, and Swordmaster 4-piece to hold it briefly afterwards, so the fragment may do little here beyond its +10 Melee.
+- **Set alternative (claimed):** two-piece [[Sage Protector]] with two-piece [[Techsec]] trades the Swordmaster bonuses for faster abilities and more damage to shields and vehicles.
 - **Stats:** reach the Weapons minimum first, then push Melee. Health is the dump stat; the tuning mods trade it away on purpose.
 
 ## Open questions for the author
 
 - Weapon perks for all three weapons.
-- Is Weapons 100 the real breakpoint?
+- Is Weapons 100 the real breakpoint? It was a guess. One Praxic Blade build aims for 200 (claimed, see [[Weapons Stat]]).
+- Is Facet of Protection worth keeping, given the possible Resist conflict?
 - Which activities is this for?
 - Is Drengr's Lash core, or flex?
