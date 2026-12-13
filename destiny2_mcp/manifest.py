@@ -132,6 +132,7 @@ class ManifestStore:
                             "bucketTypeHash": bucket_hash,
                             "classType": class_type,
                             "defaultDamageType": item.get("defaultDamageType", 0),
+                            "breakerType": item.get("breakerType", 0),
                             "equippable": item.get("equippable", False),
                             "plug": item.get("plug", {}),
                             "sockets": {

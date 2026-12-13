@@ -7,8 +7,15 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
+from destiny2_mcp.activity_prep import check_champion_and_dungeon_prep
+from destiny2_mcp.build_library import (
+    check_build_against_inventory,
+    find_build,
+    list_builds as list_vault_builds,
+)
 from destiny2_mcp.bungie_client import BungieClient
 from destiny2_mcp.config import (
+    ARMOR_BUCKET_HASHES,
     BUCKET_HASHES,
     BUCKET_NAMES,
     CLASS_NAMES,
@@ -22,6 +29,20 @@ from destiny2_mcp.dim_loadouts import (
     summarize_dim_loadout,
 )
 from destiny2_mcp.manifest import ManifestStore
+from destiny2_mcp.postmaster import (
+    inspect_postmaster,
+    rescue_postmaster as run_rescue_postmaster,
+)
+from destiny2_mcp.stats import (
+    ITEM_STATS_COMPONENT,
+    armor_stat_total,
+    collect_character_armor,
+    extract_item_stats,
+    get_stats_map,
+    sum_armor_stats,
+)
+from destiny2_mcp.vault_cleaner import analyze_vault
+from destiny2_mcp.vendors import inspect_vendors
 
 mcp = MCPServer("destiny2")
 
@@ -124,13 +145,13 @@ async def get_characters() -> str:
 
 @mcp.tool()
 async def get_equipped(character: str = "active") -> str:
-    """Show all currently equipped gear, subclass, perks, and mods on a character.
+    """Show all currently equipped gear, subclass, perks, mods, and armor stats on a character.
 
     Args:
         character: 'titan', 'hunter', 'warlock', 'active' (most recently played), or a characterId.
     """
     await _ensure_manifest()
-    profile = await _client.get_profile([200, 205, 300, 305])
+    profile = await _client.get_profile([200, 205, 300, ITEM_STATS_COMPONENT, 305])
     cid, cdata = await _resolve_character(character, profile=profile)
 
     eq_items = ((profile.get("characterEquipment") or {}).get("data") or {}).get(cid, {}).get(
@@ -138,8 +159,10 @@ async def get_equipped(character: str = "active") -> str:
     )
     instances = ((profile.get("itemComponents") or {}).get("instances") or {}).get("data") or {}
     sockets_map = ((profile.get("itemComponents") or {}).get("sockets") or {}).get("data") or {}
+    stats_map = get_stats_map(profile)
 
     equipped = []
+    armor_stat_list: list[dict[str, int]] = []
     for item in eq_items:
         item_hash = int(item["itemHash"])
         inst_id = str(item.get("itemInstanceId") or "")
@@ -151,25 +174,32 @@ async def get_equipped(character: str = "active") -> str:
         damage_type = DAMAGE_TYPE_NAMES.get(
             int(inst.get("damageType") or defn.get("defaultDamageType") or 0), "None"
         )
-        equipped.append(
-            {
-                "slot": slot,
-                "name": defn.get("name", f"Unknown ({item_hash})"),
-                "tier": defn.get("tierTypeName", ""),
-                "type": defn.get("itemTypeDisplayName", ""),
-                "power": power,
-                "damageType": damage_type,
-                "itemHash": item_hash,
-                "itemInstanceId": inst_id,
-                "sockets": _extract_item_sockets(inst_id, sockets_map),
-            }
-        )
+        is_armor = bucket_hash in ARMOR_BUCKET_HASHES
+        item_stats = extract_item_stats(inst_id, stats_map, _manifest, armor_only=is_armor)
+        entry: dict[str, Any] = {
+            "slot": slot,
+            "name": defn.get("name", f"Unknown ({item_hash})"),
+            "tier": defn.get("tierTypeName", ""),
+            "type": defn.get("itemTypeDisplayName", ""),
+            "power": power,
+            "damageType": damage_type,
+            "itemHash": item_hash,
+            "itemInstanceId": inst_id,
+            "sockets": _extract_item_sockets(inst_id, sockets_map),
+        }
+        if item_stats:
+            entry["stats"] = item_stats
+            if is_armor:
+                entry["statTotal"] = armor_stat_total(item_stats)
+                armor_stat_list.append(item_stats)
+        equipped.append(entry)
 
     return _json(
         {
             "characterId": cid,
             "class": CLASS_NAMES.get(int(cdata.get("classType", 3)), "Unknown"),
             "light": cdata.get("light"),
+            "armorStatTotals": sum_armor_stats(armor_stat_list),
             "equipped": equipped,
         }
     )
@@ -183,6 +213,7 @@ async def search_inventory(
     damage_type: str = "",
     location: str = "",
     perk: str = "",
+    min_stat_total: int = 0,
     limit: int = 25,
 ) -> str:
     """Search weapons, armor, and items across all characters, the Vault, and Postmaster.
@@ -194,13 +225,15 @@ async def search_inventory(
         damage_type: Optional element filter: 'kinetic', 'arc', 'solar', 'void', 'stasis', 'strand'.
         location: Optional filter: 'vault', 'postmaster', 'titan', 'hunter', 'warlock', or 'equipped'.
         perk: Optional partial perk/mod name to filter by (e.g., 'Incandescent', 'Recon').
+        min_stat_total: Optional minimum total armor stats (e.g., 65) — filters to armor meeting the threshold.
         limit: Max items to return (default 25).
     """
     await _ensure_manifest()
-    profile = await _client.get_profile([102, 200, 201, 205, 300, 305])
+    profile = await _client.get_profile([102, 200, 201, 205, 300, ITEM_STATS_COMPONENT, 305])
     chars = (profile.get("characters") or {}).get("data") or {}
     instances = ((profile.get("itemComponents") or {}).get("instances") or {}).get("data") or {}
     sockets_map = ((profile.get("itemComponents") or {}).get("sockets") or {}).get("data") or {}
+    stats_map = get_stats_map(profile)
 
     char_labels = {
         cid: CLASS_NAMES.get(int(c.get("classType", 3)), "Unknown")
@@ -265,23 +298,32 @@ async def search_inventory(
         if q_perk and not any(q_perk in p.lower() for p in perk_names):
             continue
 
+        is_armor = bucket_hash in ARMOR_BUCKET_HASHES
+        item_stats = extract_item_stats(inst_id, stats_map, _manifest, armor_only=is_armor)
+        stat_total = armor_stat_total(item_stats) if is_armor else 0
+        if min_stat_total and (not is_armor or stat_total < min_stat_total):
+            continue
+
         power = (inst.get("primaryStat") or {}).get("value")
-        results.append(
-            {
-                "name": name,
-                "slot": slot_name,
-                "tier": item_tier,
-                "type": defn.get("itemTypeDisplayName", ""),
-                "damageType": dmg,
-                "power": power,
-                "location": loc_str,
-                "characterId": cid,
-                "equipped": is_equipped,
-                "itemInstanceId": inst_id,
-                "itemHash": item_hash,
-                "perksAndMods": perk_names[:10],
-            }
-        )
+        entry: dict[str, Any] = {
+            "name": name,
+            "slot": slot_name,
+            "tier": item_tier,
+            "type": defn.get("itemTypeDisplayName", ""),
+            "damageType": dmg,
+            "power": power,
+            "location": loc_str,
+            "characterId": cid,
+            "equipped": is_equipped,
+            "itemInstanceId": inst_id,
+            "itemHash": item_hash,
+            "perksAndMods": perk_names[:10],
+        }
+        if item_stats:
+            entry["stats"] = item_stats
+            if is_armor:
+                entry["statTotal"] = stat_total
+        results.append(entry)
         if len(results) >= limit:
             break
 
@@ -642,6 +684,321 @@ async def equip_dim_loadout(
         apply_socket_overrides=apply_socket_overrides,
     )
     return _json(result)
+
+
+@mcp.tool()
+async def get_armor_stats(
+    character: str = "active",
+    slot: str = "",
+    include_vault: bool = True,
+    min_total: int = 0,
+    sort_by: str = "total",
+    limit: int = 30,
+) -> str:
+    """Inspect armor pieces usable by a character with full ItemStats (component 304) rolls.
+
+    Useful for optimizing armor sets toward a build's stat priorities and breakpoints.
+
+    Args:
+        character: 'titan', 'hunter', 'warlock', 'active', or a characterId.
+        slot: Optional armor slot filter: 'helmet', 'gauntlets', 'chest', 'legs', or 'class'.
+        include_vault: If True, include armor stored in the Vault (default True).
+        min_total: Optional minimum total armor stats (e.g., 64).
+        sort_by: Sort descending by 'total' (default) or a specific stat name (e.g., 'Weapons', 'Melee', 'Grenade', 'Class', 'Super', 'Health').
+        limit: Max armor pieces to return (default 30).
+    """
+    await _ensure_manifest()
+    components = [200, 201, 205, 300, ITEM_STATS_COMPONENT]
+    if include_vault:
+        components.insert(0, 102)
+    profile = await _client.get_profile(components)
+    cid, cdata = await _resolve_character(character, profile=profile)
+    class_type = int(cdata.get("classType", 3))
+
+    armor = collect_character_armor(
+        profile,
+        _manifest,
+        character_id=cid,
+        class_type=class_type,
+        slot=slot,
+        include_vault=include_vault,
+        min_total=min_total,
+        sort_by=sort_by,
+        limit=limit,
+    )
+    return _json(
+        {
+            "characterId": cid,
+            "class": CLASS_NAMES.get(class_type, "Unknown"),
+            "slotFilter": slot or "all",
+            "sortBy": sort_by or "total",
+            "count": len(armor),
+            "armor": armor,
+        }
+    )
+
+
+@mcp.tool()
+async def list_builds(
+    class_filter: str = "",
+    activity: str = "",
+    tag: str = "",
+    status: str = "",
+) -> str:
+    """List shareable Destiny 2 build notes from the Obsidian build library (vault/Builds/).
+
+    Args:
+        class_filter: Optional class filter: 'Titan', 'Hunter', or 'Warlock'.
+        activity: Optional activity filter (e.g., 'GM', 'Raid', 'Crucible').
+        tag: Optional tag filter (e.g., 'sword', 'melee', 'solar').
+        status: Optional status filter: 'draft', 'tested', or 'outdated'.
+    """
+    builds = list_vault_builds(
+        class_filter=class_filter,
+        activity=activity,
+        tag=tag,
+        status=status,
+    )
+    return _json({"count": len(builds), "builds": builds})
+
+
+@mcp.tool()
+async def get_build(name: str) -> str:
+    """Read a full build note from the Obsidian build library (frontmatter, d2-build schema, and prose guides).
+
+    Args:
+        name: Build name, partial name, or relative path (e.g., 'Stronghold Swordmaster').
+    """
+    parsed = find_build(name)
+    if not parsed:
+        available = [b["name"] for b in list_vault_builds()]
+        raise RuntimeError(
+            f"Build '{name}' not found in vault/Builds/. Available: {', '.join(available) or 'none'}"
+        )
+    return _json(parsed)
+
+
+@mcp.tool()
+async def check_build_readiness(
+    name: str,
+    character: str = "active",
+) -> str:
+    """Compare a build note from vault/Builds/ against your account inventory and armor stats.
+
+    Reports owned matches (with itemInstanceIds & armor stats), owned alternatives from `alts`,
+    missing core vs. flex pieces (with their `role` so you can substitute), and armor set coverage.
+
+    Args:
+        name: Build name or partial name (from list_builds).
+        character: 'titan', 'hunter', 'warlock', 'active', or a characterId.
+    """
+    parsed = find_build(name)
+    if not parsed:
+        available = [b["name"] for b in list_vault_builds()]
+        raise RuntimeError(
+            f"Build '{name}' not found in vault/Builds/. Available: {', '.join(available) or 'none'}"
+        )
+
+    await _ensure_manifest()
+    profile = await _client.get_profile([102, 200, 201, 205, 300, ITEM_STATS_COMPONENT, 305])
+    cid, cdata = await _resolve_character(character, profile=profile)
+    class_type = int(cdata.get("classType", 3))
+
+    report = check_build_against_inventory(
+        parsed,
+        profile,
+        _manifest,
+        character_id=cid,
+        class_type=class_type,
+    )
+    return _json(report)
+
+
+@mcp.tool()
+async def check_postmaster(character: str = "all") -> str:
+    """Check Postmaster capacity (out of 21), overflow risk level, and high-value items at risk.
+
+    Args:
+        character: 'all' (default, checks every character), 'titan', 'hunter', 'warlock', 'active', or a characterId.
+    """
+    await _ensure_manifest()
+    profile = await _client.get_profile([200, 201, 300])
+    cid: str | None = None
+    if character.strip().lower() not in ("", "all"):
+        cid, _ = await _resolve_character(character, profile=profile)
+
+    report = inspect_postmaster(profile, _manifest, character_id=cid)
+    return _json(report)
+
+
+@mcp.tool()
+async def rescue_postmaster(
+    character: str = "active",
+    move_to_vault: bool = True,
+    high_value_only: bool = False,
+    dry_run: bool = False,
+) -> str:
+    """Safely pull eligible items out of a character's Postmaster (prioritizing Exotics & endgame materials).
+
+    Automatically clears a pocket slot to the Vault if a character weapon/armor bucket is full (9/9),
+    and skips non-pullable items like Engrams with a clear warning. Works even mid-activity!
+
+    Args:
+        character: 'titan', 'hunter', 'warlock', 'active', or a characterId.
+        move_to_vault: If True (default), transfer pulled weapons/armor into the Vault to keep pockets clear.
+        high_value_only: If True, only rescue Exotics and endgame materials (Ascendant Shards/Alloys, Prisms, Spoils, etc.).
+        dry_run: If True, preview the rescue plan without moving any items.
+    """
+    await _ensure_manifest()
+    profile = await _client.get_profile([200, 201, 300])
+    cid, _ = await _resolve_character(character, profile=profile)
+
+    result = await run_rescue_postmaster(
+        _client,
+        _manifest,
+        character_id=cid,
+        profile=profile,
+        move_to_vault=move_to_vault,
+        high_value_only=high_value_only,
+        dry_run=dry_run,
+    )
+    return _json(result)
+
+
+@mcp.tool()
+async def analyze_vault_cleaner(
+    category: str = "all",
+    min_duplicates: int = 2,
+    low_stat_threshold: int = 60,
+    include_characters: bool = True,
+    limit: int = 25,
+) -> str:
+    """Analyze Vault usage, find duplicate weapon/armor rolls side by side, and flag low-stat unlocked armor.
+
+    Pair with `set_item_lock` to lock keepers or unlock shard candidates.
+
+    Args:
+        category: 'all' (default), 'weapons', or 'armor'.
+        min_duplicates: Minimum number of copies to report as a duplicate group (default 2).
+        low_stat_threshold: Flag unlocked legendary armor below this total stat roll (default 60; set 0 to skip).
+        include_characters: If True (default), also include items on characters when detecting duplicates.
+        limit: Max duplicate groups and low-stat armor items to return (default 25).
+    """
+    await _ensure_manifest()
+    profile = await _client.get_profile([102, 200, 201, 205, 300, ITEM_STATS_COMPONENT, 305])
+    report = analyze_vault(
+        profile,
+        _manifest,
+        category=category,
+        min_duplicates=min_duplicates,
+        low_stat_threshold=low_stat_threshold,
+        include_characters=include_characters,
+        limit=limit,
+    )
+    return _json(report)
+
+
+@mcp.tool()
+async def set_item_lock(
+    item_instance_id: str,
+    locked: bool,
+    character: str = "active",
+) -> str:
+    """Lock or unlock an instanced weapon or armor piece (helpful after vault cleanup).
+
+    Args:
+        item_instance_id: The item's unique itemInstanceId.
+        locked: True to lock the item, False to unlock it.
+        character: 'titan', 'hunter', 'warlock', 'active', or a characterId (used for API context).
+    """
+    cid, cdata = await _resolve_character(character)
+    res = await _client.set_lock_state(
+        item_instance_id=item_instance_id,
+        character_id=cid,
+        locked=locked,
+    )
+    return _json(
+        {
+            "status": "ok",
+            "itemInstanceId": item_instance_id,
+            "locked": locked,
+            "character": CLASS_NAMES.get(int(cdata.get("classType", 3)), cid),
+            "response": res,
+        }
+    )
+
+
+@mcp.tool()
+async def check_vendors(
+    vendor: str = "featured",
+    character: str = "active",
+    gear_only: bool = True,
+) -> str:
+    """Check live vendor inventories (Banshee-44, Ada-1, Xûr, etc.) with rolled perks/stats and Build Library matches.
+
+    Highlights any weapons or armor currently sold that match a build (or its `alts`) in `vault/Builds/`.
+
+    Args:
+        vendor: 'featured' (Banshee-44, Ada-1, Xûr), 'all', or a specific vendor name ('banshee', 'ada', 'xur', 'rahool', 'zavala', 'shaxx', 'drifter', 'saint14').
+        character: 'titan', 'hunter', 'warlock', 'active', or a characterId.
+        gear_only: If True (default), filter sales to weapons and armor.
+    """
+    await _ensure_manifest()
+    profile = await _client.get_profile([102, 200, 201, 205])
+    cid, cdata = await _resolve_character(character, profile=profile)
+
+    owned_hashes: set[int] = set()
+    for it in ((profile.get("profileInventory") or {}).get("data") or {}).get("items", []):
+        owned_hashes.add(int(it["itemHash"]))
+    for section in ("characterEquipment", "characterInventories"):
+        for _, ch in ((profile.get(section) or {}).get("data") or {}).items():
+            for it in ch.get("items", []):
+                owned_hashes.add(int(it["itemHash"]))
+
+    vendors_resp = await _client.get_vendors(character_id=cid)
+    report = inspect_vendors(
+        vendors_resp,
+        _manifest,
+        vendor_filter=vendor,
+        owned_hashes=owned_hashes,
+        gear_only=gear_only,
+    )
+    report["characterId"] = cid
+    report["class"] = CLASS_NAMES.get(int(cdata.get("classType", 3)), "Unknown")
+    return _json(report)
+
+
+@mcp.tool()
+async def check_dungeon_prep(
+    character: str = "active",
+    required_champions: list[str] | None = None,
+    activity_surge: str = "",
+    activity_name: str = "",
+) -> str:
+    """Check a character's equipped loadout for Champion counters, elemental surge alignment, and dungeon survivability.
+
+    Inspects intrinsic weapon breakers, active perks/artifact mods, subclass verbs, chest resist mods,
+    orb/sustain mods, and equipped armor stat totals (component 304).
+
+    Args:
+        character: 'titan', 'hunter', 'warlock', 'active', or a characterId.
+        required_champions: Optional list of Champion types needed, e.g. ['Barrier', 'Overload'] or ['Overload', 'Unstoppable']. Defaults to all three.
+        activity_surge: Optional elemental surge to verify alignment, e.g. 'Solar', 'Arc', 'Void', 'Stasis', 'Strand'.
+        activity_name: Optional label for the dungeon/GM/raid encounter (e.g., 'Warlord\\'s Ruin', 'GM Nightfall').
+    """
+    await _ensure_manifest()
+    profile = await _client.get_profile([200, 205, 300, ITEM_STATS_COMPONENT, 305])
+    cid, _ = await _resolve_character(character, profile=profile)
+
+    report = check_champion_and_dungeon_prep(
+        profile,
+        _manifest,
+        character_id=cid,
+        required_champions=required_champions,
+        activity_surge=activity_surge,
+        activity_name=activity_name,
+    )
+    return _json(report)
 
 
 @mcp.tool()

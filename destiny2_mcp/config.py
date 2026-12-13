@@ -16,6 +16,7 @@ CERTS_DIR = BASE_DIR / "certs"
 TOKENS_PATH = DATA_DIR / "tokens.json"
 MANIFEST_DB_PATH = DATA_DIR / "manifest.sqlite3"
 MANIFEST_META_PATH = DATA_DIR / "manifest_meta.json"
+DEFAULT_BUILDS_DIR = BASE_DIR / "vault" / "Builds"
 
 BUNGIE_BASE_URL = "https://www.bungie.net/Platform"
 BUNGIE_OAUTH_AUTHORIZE_URL = "https://www.bungie.net/en/OAuth/Authorize"
@@ -55,6 +56,7 @@ BUCKET_HASHES = {
     "ship": 284967655,
     "postmaster": 215593132,
     "vault": 138197802,
+    "engrams": 375726501,
 }
 
 BUCKET_NAMES = {v: k for k, v in BUCKET_HASHES.items()}
@@ -70,6 +72,43 @@ EQUIPPABLE_BUCKET_HASHES = {
     20886954,    # legs
     1585787867,  # class
     4023194814,  # ghost
+}
+
+ARMOR_BUCKET_HASHES = {
+    3448274439,  # helmet
+    3551918588,  # gauntlets
+    14239492,    # chest
+    20886954,    # legs
+    1585787867,  # class
+}
+
+WEAPON_BUCKET_HASHES = {
+    1498876634,  # kinetic
+    2465295065,  # energy
+    953998645,   # power
+}
+
+# Common DestinyVendorDefinition hashes
+VENDOR_HASHES = {
+    "banshee": 672118013,   # Banshee-44 (Gunsmith)
+    "ada": 350061650,       # Ada-1
+    "xur": 2190858386,      # Xûr
+    "rahool": 2255782930,   # Master Rahool
+    "zavala": 69482069,     # Commander Zavala
+    "shaxx": 3603221665,    # Lord Shaxx
+    "drifter": 248695599,   # The Drifter
+    "saint14": 765357505,   # Saint-14
+}
+
+VENDOR_DISPLAY_NAMES = {
+    672118013: "Banshee-44",
+    350061650: "Ada-1",
+    2190858386: "Xûr",
+    2255782930: "Master Rahool",
+    69482069: "Commander Zavala",
+    3603221665: "Lord Shaxx",
+    248695599: "The Drifter",
+    765357505: "Saint-14",
 }
 
 
