@@ -10,6 +10,7 @@ import difflib
 import json
 import re
 import sys
+import urllib.error
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
@@ -57,10 +58,26 @@ def _download(path: str) -> bytes:
         return response.read()
 
 
-def load_manifest(cache: Path = CACHE) -> dict[str, dict]:
+def _cache_ready(cache: Path) -> bool:
+    return (cache / "version.txt").exists() and all((cache / f"{t}.json").exists() for t in TABLES)
+
+
+def load_manifest(cache: Path = CACHE, *, offline: bool = False) -> dict[str, dict]:
     """Return the tables we need, downloading them only when Bungie's version changes."""
-    index = json.loads(_download("/Platform/Destiny2/Manifest/"))["Response"]
     version_file = cache / "version.txt"
+    if offline:
+        if not _cache_ready(cache):
+            raise RuntimeError(f"No cached manifest found in {cache}; run without --offline first.")
+        return {t: json.loads((cache / f"{t}.json").read_text(encoding="utf-8")) for t in TABLES}
+
+    try:
+        index = json.loads(_download("/Platform/Destiny2/Manifest/"))["Response"]
+    except (urllib.error.URLError, TimeoutError) as exc:
+        if _cache_ready(cache):
+            print(f"Warning: could not reach Bungie ({exc}); using cached manifest.")
+            return {t: json.loads((cache / f"{t}.json").read_text(encoding="utf-8")) for t in TABLES}
+        raise
+
     cached = version_file.read_text(encoding="utf-8") if version_file.exists() else None
     if cached != index["version"]:
         print(f"Downloading manifest {index['version']} (about 200 MB)...")
@@ -229,15 +246,16 @@ def render(entries: list[Entry]) -> str:
 
 
 def note_hashes(text: str) -> list[int]:
-    match = FM_RE.match(text)
+    match = FM_RE.match(text.replace("\r\n", "\n"))
     fm = (yaml.safe_load(match.group(1)) if match else None) or {}
     return list(fm.get("hashes") or ([fm["hash"]] if fm.get("hash") else []))
 
 
 def replace_official(note: str, text: str) -> str:
-    if len(OFFICIAL_RE.findall(note)) != 1:
+    normalized = note.replace("\r\n", "\n")
+    if len(OFFICIAL_RE.findall(normalized)) != 1:
         raise ValueError("expected exactly one official block")
-    return OFFICIAL_RE.sub(lambda _: _official(text), note)
+    return OFFICIAL_RE.sub(lambda _: _official(text), normalized)
 
 
 def _write(path: Path, text: str) -> None:
@@ -260,7 +278,7 @@ def upsert(man: dict, name: str, hash_: int | None, knowledge: Path) -> int:
 
     first, hashes = entries[0], {e.hash for e in entries}
     for path in knowledge.rglob("*.md"):
-        note = path.read_text(encoding="utf-8")
+        note = path.read_text(encoding="utf-8").replace("\r\n", "\n")
         if hashes & set(note_hashes(note)):
             updated = replace_official(note, first.text)
             if updated != note:
@@ -285,7 +303,7 @@ def refresh(man: dict, knowledge: Path) -> int:
     by_hash = {e.hash: e for e in all_entries(man)}
     failed = changed = 0
     for path in sorted(knowledge.rglob("*.md")):
-        note = path.read_text(encoding="utf-8")
+        note = path.read_text(encoding="utf-8").replace("\r\n", "\n")
         hashes = note_hashes(note)
         if not hashes:
             continue
@@ -308,10 +326,11 @@ def main(argv: list[str]) -> int:
     parser.add_argument("name", nargs="?", help="exact in-game name")
     parser.add_argument("--hash", type=int, help="pick one manifest entry when a name is ambiguous")
     parser.add_argument("--refresh", action="store_true", help="refresh every existing note")
+    parser.add_argument("--offline", action="store_true", help="use cached manifest without contacting Bungie")
     args = parser.parse_args(argv)
     if bool(args.name) == args.refresh:
         parser.error("give a name, or --refresh")
-    man = load_manifest()
+    man = load_manifest(offline=args.offline)
     return refresh(man, KNOWLEDGE) if args.refresh else upsert(man, args.name, args.hash, KNOWLEDGE)
 
 

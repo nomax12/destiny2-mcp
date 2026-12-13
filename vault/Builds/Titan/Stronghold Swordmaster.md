@@ -72,7 +72,7 @@ armor:
     name: Stronghold
     hash: 512777670
     core: true
-    role: sword guarding defense, Restoration after blocking, pairs with Swordmaster 4pc
+    role: "sword guarding defense, Restoration after blocking, pairs with Swordmaster 4pc"
     alts: []
   set:
     name: Swordmaster

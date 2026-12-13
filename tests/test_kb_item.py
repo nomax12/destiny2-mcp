@@ -104,6 +104,57 @@ class KbItem(unittest.TestCase):
     def test_file_names_are_safe(self):
         self.assertEqual(kb_item.safe_name("Shadowshot: Moebius Quiver"), "Shadowshot - Moebius Quiver")
 
+    def test_crlf_notes_work_in_upsert_and_refresh(self):
+        self.upsert("Feast")
+        path = self.knowledge / "Mechanics/Feast.md"
+        crlf_text = path.read_text(encoding="utf-8").replace("\n", "\r\n")
+        path.write_bytes(crlf_text.encode("utf-8"))
+
+        self.assertEqual(kb_item.note_hashes(crlf_text), [40])
+
+        # Unchanged upsert on CRLF file should recognize existing note and not duplicate it
+        code, out = self.upsert("Feast")
+        self.assertEqual(code, 0)
+        self.assertIn("unchanged", out)
+        self.assertEqual(len(list(self.knowledge.rglob("*.md"))), 1)
+
+        # Refresh with updated manifest text should update CRLF note cleanly
+        self.man[kb_item.TRAITS]["40"] = named("Feast", "Updated healing text.")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            self.assertEqual(kb_item.refresh(self.man, self.knowledge), 0)
+        self.assertIn("Updated healing text.", path.read_text(encoding="utf-8"))
+        self.assertIn("1 changed", buf.getvalue())
+
+    def test_load_manifest_offline_and_network_fallback(self):
+        import json
+        import urllib.error
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cache = Path(tmp)
+            # Empty cache with offline=True raises RuntimeError
+            with self.assertRaises(RuntimeError):
+                kb_item.load_manifest(cache=cache, offline=True)
+
+            # Populate cache
+            for table, payload in self.man.items():
+                (cache / f"{table}.json").write_text(json.dumps(payload), encoding="utf-8")
+            (cache / "version.txt").write_text("v1", encoding="utf-8")
+
+            # offline=True loads directly without calling _download
+            with patch.object(kb_item, "_download", side_effect=AssertionError("should not download")):
+                loaded = kb_item.load_manifest(cache=cache, offline=True)
+            self.assertEqual(loaded[kb_item.TRAITS]["40"]["displayProperties"]["name"], "Feast")
+
+            # Network error falls back to cache with a warning
+            buf = io.StringIO()
+            with patch.object(kb_item, "_download", side_effect=urllib.error.URLError("down")):
+                with redirect_stdout(buf):
+                    loaded = kb_item.load_manifest(cache=cache, offline=False)
+            self.assertIn("using cached manifest", buf.getvalue())
+            self.assertEqual(loaded[kb_item.TRAITS]["40"]["displayProperties"]["name"], "Feast")
+
 
 if __name__ == "__main__":
     unittest.main()
