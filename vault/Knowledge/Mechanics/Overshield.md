@@ -12,3 +12,5 @@ You are armored with a protective barrier of Void Light. Reduces damage taken fr
 <!-- official:end -->
 
 ## Facts
+
+- [claimed] The Void overshield gives 70% damage reduction. ([Plunderthabooty, 0:00](https://www.youtube.com/watch?v=HPcdMPCpkrI&t=0s), Monument of Triumph)
