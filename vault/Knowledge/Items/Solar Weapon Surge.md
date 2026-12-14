@@ -16,3 +16,4 @@ Your Solar weapons gain a small bonus to damage while you have any Armor Charge.
 ## Facts
 
 - [claimed] Two copies give 17% Solar weapon damage. ([Plunderthabooty, 7:27](https://www.youtube.com/watch?v=YCVsJHnyIdg&t=447s), Monument of Triumph)
+- [claimed] One, two, three and four copies give 10%, 17%, 22% and 25%; the fourth tier only comes from artifact perks or exotic armor. ([Clarity database](https://database-clarity.github.io/Live-Clarity-Database/descriptions/dim.json), Monument of Triumph)
