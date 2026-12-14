@@ -16,4 +16,3 @@ Your Kinetic weapons gain a small bonus to damage while you have any Armor Charg
 ## Facts
 
 - [claimed] Three copies give 22% more Kinetic weapon damage. ([Llama, 18:29](https://www.youtube.com/watch?v=qnErjJHa63U&t=1109s), Monument of Triumph)
-- [claimed] One, two, three and four copies give 10%, 17%, 22% and 25%; the fourth tier only comes from artifact perks or exotic armor. ([Clarity database](https://database-clarity.github.io/Live-Clarity-Database/descriptions/dim.json), Monument of Triumph)

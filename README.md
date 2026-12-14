@@ -157,6 +157,7 @@ Restart or refresh your MCP servers, and you're live!
 
 - Add an item or mechanic with `python tools/kb_item.py "Facet of Hope"`. It copies the official text from Bungie's public manifest. No API key is needed; the first run downloads about 200 MB.
 - After a game update, run `python tools/kb_item.py --refresh` to see which official text changed.
+- See tested numbers for an item with `python tools/kb_item.py --clarity "Verity's Brow"`. The data comes from [Clarity](https://d2clarity.com), a community research project, and is fetched live rather than copied into notes. Report errors in their data on the [Clarity Discord](https://d2clarity.com/discord).
 - The format is defined in [`docs/superpowers/specs/2026-12-11-knowledge-base-design.md`](docs/superpowers/specs/2026-12-11-knowledge-base-design.md), and [`AGENTS.md`](AGENTS.md) tells AI assistants how to use it.
 
 ## Security Note
