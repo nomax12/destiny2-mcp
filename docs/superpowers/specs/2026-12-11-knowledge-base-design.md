@@ -149,7 +149,7 @@ A fact is one bullet under `## Facts`:
 | `tested` | Someone on this project checked it in game. The source names the tester and the date. |
 | `claimed` | Stated by a creator or another player and not checked here. |
 
-- [Clarity](https://d2clarity.com), the community research database that DIM shows, is read live with `kb_item.py --clarity` and never stored in notes. Its terms ask for credit, a link to its Discord for feedback, and only its latest data. It ranks below `official` and `tested` and above `claimed`.
+- [Clarity](https://d2clarity.com), the community research database that DIM shows, is read live with `kb_item.py --clarity` and never stored in notes. Its terms ask for credit, a link to its Discord for feedback, and only its latest data. It ranks below `official` and `tested` and above `claimed`. `kb_item.py --check-clarity` lists `claimed` facts whose percentages never appear in Clarity's text for the same note; facts that already mention Clarity are skipped.
 - When facts disagree, `official` and `tested` outrank `claimed`. If `official` and `tested` disagree with each other, the AI reports both.
 - Facts are written in the author's own words with a timestamped link. Transcript text is never pasted. Raw clippings stay local in `vault/Clippings/`, which is git-ignored.
 - Names heard in a video are checked against the manifest before use. A name that cannot be matched is left out and reported.

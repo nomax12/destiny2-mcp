@@ -21,5 +21,5 @@ Rules for any AI assistant working with builds in `vault/`. The formats are defi
 - Create item and mechanic notes with `python tools/kb_item.py "<exact name>"`. Never edit text between the `official` markers.
 - Write facts in your own words with a timestamped source link. Never paste transcript text, and never commit `vault/Clippings/`.
 - Transcripts mishear names. Check each one against the manifest, put the misheard form in `aliases`, and leave out any name you cannot match.
-- Never copy Clarity's text into notes: its terms require showing only its latest data. If a video claim disagrees with Clarity, say so in the fact.
+- Never copy Clarity's text into notes: its terms require showing only its latest data. If a video claim disagrees with Clarity, say so in the fact. `python tools/kb_item.py --check-clarity` lists claimed percentages Clarity never mentions; review each hit and note the comparison in the fact.
 - Run `python tools/validate_builds.py` and `python tools/validate_knowledge.py` before committing.

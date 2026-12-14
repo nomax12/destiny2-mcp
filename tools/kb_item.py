@@ -163,6 +163,39 @@ def show_clarity(man: dict, clarity: dict, name: str, hash_: int | None) -> int:
     return 0
 
 
+PERCENT_RE = re.compile(r"\d+(?:\.\d+)?%")
+
+
+def clarity_mismatches(man: dict, clarity: dict, knowledge: Path) -> list[tuple[Path, str, list[str]]]:
+    """Claimed facts with a percentage that Clarity's text for the same note never mentions.
+
+    ponytail: matches numbers only, not what they describe, so a hit means "check this", not "wrong".
+    """
+    found = []
+    for path in sorted(knowledge.rglob("*.md")):
+        note = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        hashes = note_hashes(note)
+        texts = [text for _, text in clarity_for(man, clarity, hashes)] if hashes else []
+        known = list(dict.fromkeys(PERCENT_RE.findall("\n".join(texts))))
+        if not known:
+            continue
+        for line in note.splitlines():
+            if not line.startswith("- [claimed") or "Clarity" in line:
+                continue
+            claimed = PERCENT_RE.findall(line.rsplit(" (", 1)[0])
+            if claimed and not set(claimed) & set(known):
+                found.append((path, line, known))
+    return found
+
+
+def check_clarity(man: dict, clarity: dict, knowledge: Path) -> int:
+    found = clarity_mismatches(man, clarity, knowledge)
+    for path, line, known in found:
+        print(f"{path.stem}\n  fact:    {line.rsplit(' (', 1)[0][2:]}\n  Clarity: {' '.join(known)}")
+    print(f"{len(found)} claimed facts to check against Clarity (python tools/kb_item.py --clarity \"<name>\")")
+    return 0
+
+
 # --- official text --------------------------------------------------------
 
 
@@ -402,8 +435,13 @@ def main(argv: list[str]) -> int:
     parser.add_argument("--hash", type=int, help="pick one manifest entry when a name is ambiguous")
     parser.add_argument("--refresh", action="store_true", help="refresh every existing note")
     parser.add_argument("--clarity", action="store_true", help="print Clarity's community research for the name")
+    parser.add_argument("--check-clarity", action="store_true",
+                        help="list claimed facts whose percentages Clarity's text never mentions")
     parser.add_argument("--offline", action="store_true", help="use cached manifest without contacting Bungie")
     args = parser.parse_args(argv)
+    if args.check_clarity:
+        man = load_manifest(offline=args.offline)
+        return check_clarity(man, load_clarity(offline=args.offline), KNOWLEDGE)
     if bool(args.name) == args.refresh:
         parser.error("give a name, or --refresh")
     man = load_manifest(offline=args.offline)

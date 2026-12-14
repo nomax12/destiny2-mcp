@@ -187,6 +187,18 @@ class Clarity(unittest.TestCase):
     def test_armor_set_found_through_its_set_perk(self):
         self.assertEqual([name for name, _ in kb_item.clarity_for(self.man, self.clarity, [20])], ["Balance"])
 
+    def test_mismatch_check_flags_percent_clarity_lacks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            note = Path(tmp) / "Items" / "Guard Gloves.md"
+            note.parent.mkdir()
+            note.write_text("---\ntype: item\nhashes: [1]\n---\n## Facts\n\n"
+                            "- [claimed] Blocking gives 50% resist. (src, x)\n"
+                            "- [claimed] Blocking gives 40% resist. (src, x)\n"
+                            "- [claimed] Feels great. (src, x)\n", encoding="utf-8")
+            found = kb_item.clarity_mismatches(self.man, self.clarity, Path(tmp))
+        self.assertEqual([(p.name, f[:30], nums) for p, f, nums in found],
+                         [("Guard Gloves.md", "- [claimed] Blocking gives 40%", ["50%"])])
+
     def test_download_only_when_version_changes(self):
         calls = []
         def fake_get(url):

@@ -16,4 +16,4 @@ needs: []
 
 ## Facts
 
-- [claimed] After ten melee kills, the next melee starts a 10 second buff worth about 500% melee damage. ([xHOUNDISHx, 5:12](https://www.youtube.com/watch?v=JmwHaT9I404&t=312s), Monument of Triumph)
+- [claimed] After ten melee kills, the next melee starts a 10 second buff worth about 500% melee damage; Clarity gives 400% additional, which is five times base. ([xHOUNDISHx, 5:12](https://www.youtube.com/watch?v=JmwHaT9I404&t=312s), Monument of Triumph)

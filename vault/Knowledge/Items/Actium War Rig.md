@@ -16,5 +16,5 @@ needs: []
 
 ## Facts
 
-- [claimed] At max stacks its final-blow bonus reaches about 15% damage and +50 ammo generation. ([Llama, 1:11](https://www.youtube.com/watch?v=qgOvdk2bl8o&t=71s), Monument of Triumph)
+- [claimed] At max stacks its final-blow bonus reaches about 15% damage and +50 ammo generation; this matches Clarity's per-stack values. ([Llama, 1:11](https://www.youtube.com/watch?v=qgOvdk2bl8o&t=71s), Monument of Triumph)
 - [claimed] Its kill bonus acts like an extra Rampage and stacks with a weapon's own Rampage. ([Marshix, 8:10](https://www.youtube.com/watch?v=lObKWGMyOxc&t=490s), Monument of Triumph)
