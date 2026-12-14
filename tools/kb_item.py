@@ -144,6 +144,7 @@ def category_of(item: dict) -> str | None:
     plug = (item.get("plug") or {}).get("plugCategoryIdentifier") or ""
     for suffix, category in (
         (".supers", "super"), (".aspects", "aspect"), (".fragments", "fragment"),
+        (".totems", "aspect"), (".trinkets", "fragment"),  # Stasis names
         (".grenades", "ability"), (".melee", "ability"), (".class_abilities", "ability"), (".movement", "ability"),
     ):
         if plug.endswith(suffix):

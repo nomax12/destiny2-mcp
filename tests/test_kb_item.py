@@ -27,6 +27,7 @@ def manifest():
                        perks=[{"perkHash": 11}, {"perkHash": 12}], investmentStats=[{"statTypeHash": 30, "value": 10}]),
             "5": named("Twin", itemType=19, plug=plug("titan.void.aspects"), perks=[{"perkHash": 13}]),
             "6": named("Twin", itemType=19, plug=plug("titan.prism.aspects"), perks=[{"perkHash": 14}]),
+            "7": named("Cold Shard", itemType=19, plug=plug("shared.stasis.trinkets"), perks=[{"perkHash": 13}]),
         },
         kb_item.PERKS: {
             "10": named("Fist", "Stub."),
@@ -68,6 +69,10 @@ class KbItem(unittest.TestCase):
     def test_fragment_text_is_cleaned_and_lists_stats(self):
         self.upsert("Facet of Test")
         self.assertIn("\nArc power.\n\nStats: Melee +10.\n", self.read("Items/Facet of Test.md"))
+
+    def test_stasis_fragment_is_found(self):
+        self.upsert("Cold Shard")
+        self.assertIn("category: fragment", self.read("Items/Cold Shard.md"))
 
     def test_armor_set_and_mechanic(self):
         self.upsert("Test Set")
