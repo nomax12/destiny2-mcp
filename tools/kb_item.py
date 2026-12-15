@@ -169,7 +169,7 @@ PERCENT_RE = re.compile(r"\d+(?:\.\d+)?%")
 def clarity_mismatches(man: dict, clarity: dict, knowledge: Path) -> list[tuple[Path, str, list[str]]]:
     """Claimed facts with a percentage that Clarity's text for the same note never mentions.
 
-    ponytail: matches numbers only, not what they describe, so a hit means "check this", not "wrong".
+    Note: matches numbers only, not what they describe, so a hit means "check this", not "wrong".
     """
     found = []
     for path in sorted(knowledge.rglob("*.md")):
@@ -433,21 +433,23 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("name", nargs="?", help="exact in-game name")
     parser.add_argument("--hash", type=int, help="pick one manifest entry when a name is ambiguous")
-    parser.add_argument("--refresh", action="store_true", help="refresh every existing note")
-    parser.add_argument("--clarity", action="store_true", help="print Clarity's community research for the name")
-    parser.add_argument("--check-clarity", action="store_true",
-                        help="list claimed facts whose percentages Clarity's text never mentions")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--refresh", action="store_true", help="refresh every existing note")
+    mode.add_argument("--clarity", action="store_true", help="print Clarity's community research for the name")
+    mode.add_argument("--check-clarity", action="store_true",
+                      help="list claimed facts whose percentages Clarity's text never mentions")
     parser.add_argument("--offline", action="store_true", help="use cached manifest without contacting Bungie")
     args = parser.parse_args(argv)
-    if args.check_clarity:
-        man = load_manifest(offline=args.offline)
-        return check_clarity(man, load_clarity(offline=args.offline), KNOWLEDGE)
-    if bool(args.name) == args.refresh:
-        parser.error("give a name, or --refresh")
+    if args.clarity and not args.name:
+        parser.error("--clarity needs a name")
+    if (args.refresh or args.check_clarity) and args.name:
+        parser.error("do not pass a name with --refresh or --check-clarity")
+    if not (args.refresh or args.check_clarity) and not args.name:
+        parser.error("give a name, --refresh, or --check-clarity")
     man = load_manifest(offline=args.offline)
+    if args.check_clarity:
+        return check_clarity(man, load_clarity(offline=args.offline), KNOWLEDGE)
     if args.clarity:
-        if not args.name:
-            parser.error("--clarity needs a name")
         return show_clarity(man, load_clarity(offline=args.offline), args.name, args.hash)
     return refresh(man, KNOWLEDGE) if args.refresh else upsert(man, args.name, args.hash, KNOWLEDGE)
 
