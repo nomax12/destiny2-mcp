@@ -2,6 +2,7 @@ import io
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -27,6 +28,7 @@ def manifest():
                        perks=[{"perkHash": 11}, {"perkHash": 12}], investmentStats=[{"statTypeHash": 30, "value": 10}]),
             "5": named("Twin", itemType=19, plug=plug("titan.void.aspects"), perks=[{"perkHash": 13}]),
             "6": named("Twin", itemType=19, plug=plug("titan.prism.aspects"), perks=[{"perkHash": 14}]),
+            "7": named("Cold Shard", itemType=19, plug=plug("shared.stasis.trinkets"), perks=[{"perkHash": 13}]),
         },
         kb_item.PERKS: {
             "10": named("Fist", "Stub."),
@@ -68,6 +70,10 @@ class KbItem(unittest.TestCase):
     def test_fragment_text_is_cleaned_and_lists_stats(self):
         self.upsert("Facet of Test")
         self.assertIn("\nArc power.\n\nStats: Melee +10.\n", self.read("Items/Facet of Test.md"))
+
+    def test_stasis_fragment_is_found(self):
+        self.upsert("Cold Shard")
+        self.assertIn("category: fragment", self.read("Items/Cold Shard.md"))
 
     def test_armor_set_and_mechanic(self):
         self.upsert("Test Set")
@@ -154,6 +160,54 @@ class KbItem(unittest.TestCase):
                     loaded = kb_item.load_manifest(cache=cache, offline=False)
             self.assertIn("using cached manifest", buf.getvalue())
             self.assertEqual(loaded[kb_item.TRAITS]["40"]["displayProperties"]["name"], "Feast")
+
+
+def clarity_entry(hash_, name, *lines, item_hash=None):
+    blocks = []
+    for line in lines:
+        blocks.append({"classNames": ["spacer"]} if line == "" else {"linesContent": [{"text": line}]})
+    return {"hash": hash_, "name": name, "itemHash": item_hash, "descriptions": {"en": blocks}}
+
+
+class Clarity(unittest.TestCase):
+    def setUp(self):
+        self.man = manifest()
+        self.clarity = {
+            "2": clarity_entry(2, "Fist", "Blocking gives ", "", "50% resist.", item_hash=1),
+            "15": clarity_entry(15, "Balance", "Two pieces: 10% more."),
+            "99": clarity_entry(99, "Unrelated", "Nothing."),
+        }
+
+    def test_text_keeps_spacers_as_blank_lines(self):
+        self.assertEqual(kb_item.clarity_text(self.clarity["2"]), "Blocking gives\n\n50% resist.")
+
+    def test_exotic_found_through_its_intrinsic_perk(self):
+        self.assertEqual([name for name, _ in kb_item.clarity_for(self.man, self.clarity, [1])], ["Fist"])
+
+    def test_armor_set_found_through_its_set_perk(self):
+        self.assertEqual([name for name, _ in kb_item.clarity_for(self.man, self.clarity, [20])], ["Balance"])
+
+    def test_mismatch_check_flags_percent_clarity_lacks(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            note = Path(tmp) / "Items" / "Guard Gloves.md"
+            note.parent.mkdir()
+            note.write_text("---\ntype: item\nhashes: [1]\n---\n## Facts\n\n"
+                            "- [claimed] Blocking gives 50% resist. (src, x)\n"
+                            "- [claimed] Blocking gives 40% resist. (src, x)\n"
+                            "- [claimed] Feels great. (src, x)\n", encoding="utf-8")
+            found = kb_item.clarity_mismatches(self.man, self.clarity, Path(tmp))
+        self.assertEqual([(p.name, f[:30], nums) for p, f, nums in found],
+                         [("Guard Gloves.md", "- [claimed] Blocking gives 40%", ["50%"])])
+
+    def test_download_only_when_version_changes(self):
+        calls = []
+        def fake_get(url):
+            calls.append(url)
+            return b'{"descriptions": 2.1}' if url.endswith("versions.json") else b'{"2": {}}'
+        with tempfile.TemporaryDirectory() as tmp, unittest.mock.patch.object(kb_item, "_get", fake_get):
+            self.assertEqual(kb_item.load_clarity(Path(tmp)), {"2": {}})
+            kb_item.load_clarity(Path(tmp))
+        self.assertEqual(sum(u.endswith("dim.json") for u in calls), 1)
 
 
 if __name__ == "__main__":

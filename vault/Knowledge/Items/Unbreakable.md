@@ -21,3 +21,5 @@ Fragment slots: 3.
 ## Facts
 
 - [claimed] The Devour granted by the blast lasts 10 seconds. ([Llama, 6:41](https://www.youtube.com/watch?v=qnErjJHa63U&t=401s), Monument of Triumph)
+- [claimed] The blast counts as a Void grenade, so it scales with Grenade stat (about 60% harder at 200) and triggers grenade effects such as Echo of Undermining and Armamentarium's reload. ([Plunderthabooty, 2:41](https://www.youtube.com/watch?v=HPcdMPCpkrI&t=161s); [Plunderthabooty, 10:03](https://www.youtube.com/watch?v=HPcdMPCpkrI&t=603s); [Plunderthabooty, 8:12](https://www.youtube.com/watch?v=HPcdMPCpkrI&t=492s), Monument of Triumph)
+- [claimed] Releasing it uses only half a grenade charge, so two charges give four blasts. ([Plunderthabooty, 9:10](https://www.youtube.com/watch?v=HPcdMPCpkrI&t=550s), Monument of Triumph)

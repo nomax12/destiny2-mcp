@@ -20,3 +20,4 @@ While Song of Flame is active, you and nearby allies regenerate abilities more q
 ## Facts
 
 - [claimed] It adds 100 to the Melee stat while active. ([xHOUNDISHx, 5:40](https://www.youtube.com/watch?v=JmwHaT9I404&t=340s), Monument of Triumph)
+- [claimed] Activating it gives 90% damage resistance. ([Llama, 2:02](https://www.youtube.com/watch?v=G7YTmIWV7C4&t=122s), Monument of Triumph)

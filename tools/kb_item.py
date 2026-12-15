@@ -23,6 +23,10 @@ ROOT = Path(__file__).resolve().parents[1]
 KNOWLEDGE = ROOT / "vault/Knowledge"
 CACHE = ROOT / "data/manifest"
 BUNGIE = "https://www.bungie.net"
+CLARITY = "https://database-clarity.github.io/Live-Clarity-Database"
+CLARITY_CACHE = ROOT / "data/clarity"
+CLARITY_CREDIT = ("Source: Clarity, community research (https://d2clarity.com). "
+                  "Report errors to Clarity: https://d2clarity.com/discord")
 
 ITEMS = "DestinyInventoryItemDefinition"
 PERKS = "DestinySandboxPerkDefinition"
@@ -52,10 +56,14 @@ class Entry:
 # --- manifest -------------------------------------------------------------
 
 
-def _download(path: str) -> bytes:
-    request = urllib.request.Request(BUNGIE + path, headers={"User-Agent": "destiny2-mcp"})
+def _get(url: str) -> bytes:
+    request = urllib.request.Request(url, headers={"User-Agent": "destiny2-mcp"})
     with urllib.request.urlopen(request, timeout=600) as response:
         return response.read()
+
+
+def _download(path: str) -> bytes:
+    return _get(BUNGIE + path)
 
 
 def _cache_ready(cache: Path) -> bool:
@@ -87,6 +95,105 @@ def load_manifest(cache: Path = CACHE, *, offline: bool = False) -> dict[str, di
             (cache / f"{table}.json").write_bytes(data)
         version_file.write_text(index["version"], encoding="utf-8")  # last, so a failed download is retried
     return {t: json.loads((cache / f"{t}.json").read_text(encoding="utf-8")) for t in TABLES}
+
+
+# --- Clarity --------------------------------------------------------------
+# Clarity's terms ask for credit, a feedback link, and only their latest data,
+# so their text is looked up live and never copied into notes.
+
+
+def load_clarity(cache: Path = CLARITY_CACHE, *, offline: bool = False) -> dict[str, dict]:
+    """Return Clarity's descriptions, downloading them only when versions.json changes."""
+    data_file, version_file = cache / "dim.json", cache / "version.txt"
+    if not offline:
+        try:
+            version = str(json.loads(_get(CLARITY + "/versions.json"))["descriptions"])
+            cached = version_file.read_text(encoding="utf-8") if version_file.exists() else None
+            if cached != version or not data_file.exists():
+                cache.mkdir(parents=True, exist_ok=True)
+                data_file.write_bytes(_get(CLARITY + "/descriptions/dim.json"))
+                version_file.write_text(version, encoding="utf-8")
+        except (urllib.error.URLError, TimeoutError) as exc:
+            if not data_file.exists():
+                raise
+            print(f"Warning: could not reach Clarity ({exc}); using cached copy.")
+    elif not data_file.exists():
+        raise RuntimeError(f"No cached Clarity data in {cache}; run without --offline first.")
+    return json.loads(data_file.read_text(encoding="utf-8"))
+
+
+def clarity_text(entry: dict) -> str:
+    lines = []
+    for block in entry.get("descriptions", {}).get("en", []):
+        if "spacer" in (block.get("classNames") or []):
+            lines.append("")
+        else:
+            lines.append("".join(part.get("text", "") for part in block.get("linesContent") or []).rstrip())
+    return "\n".join(lines).strip()
+
+
+def clarity_for(man: dict, clarity: dict, hashes: list[int]) -> list[tuple[str, str]]:
+    """(name, text) of every Clarity entry for these hashes, their perks or their set bonuses."""
+    keys = {str(h) for h in hashes}
+    for h in hashes:
+        item = man[ITEMS].get(str(h)) or {}
+        keys |= {str(s.get("singleInitialItemHash")) for s in (item.get("sockets") or {}).get("socketEntries", [])}
+        keys |= {str(p["sandboxPerkHash"]) for p in (man[SETS].get(str(h)) or {}).get("setPerks", [])}
+    found = {}
+    for key, entry in clarity.items():
+        if key in keys or str(entry.get("itemHash")) in {str(h) for h in hashes}:
+            text = clarity_text(entry)
+            if text and text not in found.values():
+                found[entry.get("name", key)] = text
+    return list(found.items())
+
+
+def show_clarity(man: dict, clarity: dict, name: str, hash_: int | None) -> int:
+    entries = all_entries(man, name, hash_)
+    if not entries:
+        print(f"No manifest entry for '{name}'. Check the exact in-game name.")
+        return 1
+    found = clarity_for(man, clarity, [e.hash for e in entries])
+    if not found:
+        print(f"Clarity has nothing for '{name}'.")
+        return 1
+    for perk, text in found:
+        print(f"## {perk}\n{text}\n")
+    print(CLARITY_CREDIT)
+    return 0
+
+
+PERCENT_RE = re.compile(r"\d+(?:\.\d+)?%")
+
+
+def clarity_mismatches(man: dict, clarity: dict, knowledge: Path) -> list[tuple[Path, str, list[str]]]:
+    """Claimed facts with a percentage that Clarity's text for the same note never mentions.
+
+    Note: matches numbers only, not what they describe, so a hit means "check this", not "wrong".
+    """
+    found = []
+    for path in sorted(knowledge.rglob("*.md")):
+        note = path.read_text(encoding="utf-8").replace("\r\n", "\n")
+        hashes = note_hashes(note)
+        texts = [text for _, text in clarity_for(man, clarity, hashes)] if hashes else []
+        known = list(dict.fromkeys(PERCENT_RE.findall("\n".join(texts))))
+        if not known:
+            continue
+        for line in note.splitlines():
+            if not line.startswith("- [claimed") or "Clarity" in line:
+                continue
+            claimed = PERCENT_RE.findall(line.rsplit(" (", 1)[0])
+            if claimed and not set(claimed) & set(known):
+                found.append((path, line, known))
+    return found
+
+
+def check_clarity(man: dict, clarity: dict, knowledge: Path) -> int:
+    found = clarity_mismatches(man, clarity, knowledge)
+    for path, line, known in found:
+        print(f"{path.stem}\n  fact:    {line.rsplit(' (', 1)[0][2:]}\n  Clarity: {' '.join(known)}")
+    print(f"{len(found)} claimed facts to check against Clarity (python tools/kb_item.py --clarity \"<name>\")")
+    return 0
 
 
 # --- official text --------------------------------------------------------
@@ -144,6 +251,7 @@ def category_of(item: dict) -> str | None:
     plug = (item.get("plug") or {}).get("plugCategoryIdentifier") or ""
     for suffix, category in (
         (".supers", "super"), (".aspects", "aspect"), (".fragments", "fragment"),
+        (".totems", "aspect"), (".trinkets", "fragment"),  # Stasis names
         (".grenades", "ability"), (".melee", "ability"), (".class_abilities", "ability"), (".movement", "ability"),
     ):
         if plug.endswith(suffix):
@@ -325,12 +433,24 @@ def main(argv: list[str]) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("name", nargs="?", help="exact in-game name")
     parser.add_argument("--hash", type=int, help="pick one manifest entry when a name is ambiguous")
-    parser.add_argument("--refresh", action="store_true", help="refresh every existing note")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--refresh", action="store_true", help="refresh every existing note")
+    mode.add_argument("--clarity", action="store_true", help="print Clarity's community research for the name")
+    mode.add_argument("--check-clarity", action="store_true",
+                      help="list claimed facts whose percentages Clarity's text never mentions")
     parser.add_argument("--offline", action="store_true", help="use cached manifest without contacting Bungie")
     args = parser.parse_args(argv)
-    if bool(args.name) == args.refresh:
-        parser.error("give a name, or --refresh")
+    if args.clarity and not args.name:
+        parser.error("--clarity needs a name")
+    if (args.refresh or args.check_clarity) and args.name:
+        parser.error("do not pass a name with --refresh or --check-clarity")
+    if not (args.refresh or args.check_clarity) and not args.name:
+        parser.error("give a name, --refresh, or --check-clarity")
     man = load_manifest(offline=args.offline)
+    if args.check_clarity:
+        return check_clarity(man, load_clarity(offline=args.offline), KNOWLEDGE)
+    if args.clarity:
+        return show_clarity(man, load_clarity(offline=args.offline), args.name, args.hash)
     return refresh(man, KNOWLEDGE) if args.refresh else upsert(man, args.name, args.hash, KNOWLEDGE)
 
 

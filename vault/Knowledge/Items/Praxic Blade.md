@@ -3,8 +3,8 @@ type: item
 name: "Praxic Blade"
 category: exotic weapon
 hashes: [3049715579]
-aliases: []
-provides: ["[[Bolt Charge]]"]
+aliases: ["Lightsaber"]
+provides: ["[[Bolt Charge]]", "[[Weaken]]"]
 needs: []
 ---
 # Praxic Blade
@@ -19,3 +19,4 @@ needs: []
 
 - [claimed] With the Impact Core, its hits apply the effect that matches the equipped super. An Arc super gives Bolt Charge, eight stacks per full combo. ([Llama, 10:34](https://www.youtube.com/watch?v=qnErjJHa63U&t=634s), Monument of Triumph)
 - [claimed] The offensive form deals 15% more damage to bosses and vehicles. ([Llama, 10:00](https://www.youtube.com/watch?v=qnErjJHa63U&t=600s), Monument of Triumph)
+- [claimed] With a Void Super its hits weaken targets. ([Marshix, 12:52](https://www.youtube.com/watch?v=7fPQP8ia40M&t=772s), Monument of Triumph)

@@ -18,3 +18,4 @@ needs: []
 ## Facts
 
 - [claimed] Up to three Guidance Rings stack, giving nine seekers per shot. ([xHOUNDISHx, 3:31](https://www.youtube.com/watch?v=JmwHaT9I404&t=211s), Monument of Triumph)
+- [claimed, bug] Guidance Rings from several players can be lined up so arrows pass through each, multiplying the damage. ([Marshix, 14:44](https://www.youtube.com/watch?v=6YqUjCY7skE&t=884s), Monument of Triumph)
