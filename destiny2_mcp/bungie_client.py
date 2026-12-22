@@ -165,6 +165,28 @@ class BungieClient:
             params={"components": comp_str},
         )
 
+    async def get_player_profile(
+        self, membership_type: int, membership_id: str, components: list[int]
+    ) -> dict[str, Any]:
+        """Fetch another player's profile. Bungie omits sections their privacy settings hide."""
+        return await self.request(
+            "GET",
+            f"/Destiny2/{int(membership_type)}/Profile/{membership_id}/",
+            params={"components": ",".join(str(c) for c in components)},
+        )
+
+    async def get_linked_profiles(self, membership_id: str) -> dict[str, Any]:
+        """Look up the platforms behind a membership ID when its type is unknown (-1 = any)."""
+        return await self.request("GET", f"/Destiny2/-1/Profile/{membership_id}/LinkedProfiles/")
+
+    async def search_player(self, name: str, code: int) -> list[dict[str, Any]]:
+        """Find a player's Destiny memberships by exact Bungie name and code (Name#1234)."""
+        return await self.request(
+            "POST",
+            "/Destiny2/SearchDestinyPlayerByBungieName/-1/",
+            json_body={"displayName": name, "displayNameCode": int(code)},
+        )
+
     async def transfer_item_raw(
         self,
         *,

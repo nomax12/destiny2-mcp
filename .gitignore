@@ -13,3 +13,4 @@ vault/.smart-env/*
 !vault/.smart-env/smart_env.json
 # Web clippings hold third-party text; summarize into knowledge notes instead
 vault/Clippings/
+.tools/

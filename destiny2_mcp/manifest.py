@@ -23,6 +23,8 @@ MANIFEST_TABLES = [
     "DestinyInventoryBucketDefinition",
     "DestinyStatDefinition",
     "DestinySocketCategoryDefinition",
+    "DestinyEquipableItemSetDefinition",
+    "DestinySandboxPerkDefinition",
 ]
 
 
@@ -32,6 +34,7 @@ class ManifestStore:
     def __init__(self, api_key: str) -> None:
         self.api_key = api_key
         self._conn: sqlite3.Connection | None = None
+        self._armor_sets: list[dict[str, Any]] | None = None
 
     def _get_conn(self) -> sqlite3.Connection:
         ensure_data_dirs()
@@ -73,15 +76,27 @@ class ManifestStore:
         except Exception:
             return None
 
+    def _missing_tables(self) -> list[str]:
+        """Return tables this version needs that an older install never downloaded."""
+        meta = json.loads(MANIFEST_META_PATH.read_text(encoding="utf-8"))
+        have = meta.get("tables")
+        if have is None:  # written before the table list was recorded
+            rows = self._get_conn().execute("SELECT DISTINCT table_name FROM definitions")
+            have = [row[0] for row in rows]
+        return [t for t in MANIFEST_TABLES if t not in have]
+
     async def ensure_loaded(self, force: bool = False) -> dict[str, Any]:
         """Download or update manifest tables if missing or version changed."""
+        tables = MANIFEST_TABLES
         if not force and MANIFEST_DB_PATH.exists() and self.get_cached_version():
             conn = self._get_conn()
             count = conn.execute(
                 "SELECT COUNT(*) FROM definitions WHERE table_name = 'DestinyInventoryItemDefinition'"
             ).fetchone()[0]
             if count > 0:
-                return {"status": "cached", "version": self.get_cached_version(), "items": count}
+                tables = self._missing_tables()
+                if not tables:
+                    return {"status": "cached", "version": self.get_cached_version(), "items": count}
 
         headers = {"X-API-Key": self.api_key}
         async with httpx.AsyncClient(timeout=120.0) as client:
@@ -95,12 +110,12 @@ class ManifestStore:
             version = manifest["version"]
             en_paths = manifest["jsonWorldComponentContentPaths"]["en"]
 
-            if not force and version == self.get_cached_version():
-                return {"status": "up_to_date", "version": version}
+            if version != self.get_cached_version():
+                tables = MANIFEST_TABLES
 
             conn = self._get_conn()
             total_rows = 0
-            for table in MANIFEST_TABLES:
+            for table in tables:
                 rel_path = en_paths.get(table)
                 if not rel_path:
                     continue
@@ -175,8 +190,10 @@ class ManifestStore:
             conn.commit()
             ensure_data_dirs()
             MANIFEST_META_PATH.write_text(
-                json.dumps({"version": version}, indent=2), encoding="utf-8"
+                json.dumps({"version": version, "tables": MANIFEST_TABLES}, indent=2),
+                encoding="utf-8",
             )
+            self._armor_sets = None
             return {"status": "updated", "version": version, "rows": total_rows}
 
     def get_definition(self, table_name: str, item_hash: int) -> dict[str, Any] | None:
@@ -211,6 +228,38 @@ class ManifestStore:
         if not defn:
             return str(stat_hash)
         return (defn.get("displayProperties") or {}).get("name") or str(stat_hash)
+
+    def get_armor_sets(self) -> list[dict[str, Any]]:
+        """Return every armor set with its item hashes and bonuses, fewest pieces first."""
+        if self._armor_sets is None:
+            rows = self._get_conn().execute(
+                "SELECT hash, name, data_json FROM definitions WHERE table_name = ?",
+                ("DestinyEquipableItemSetDefinition",),
+            ).fetchall()
+            sets = []
+            for set_hash, name, data_json in rows:
+                data = json.loads(data_json)
+                bonuses = []
+                for bonus in data.get("setPerks") or []:
+                    perk = self.get_definition("DestinySandboxPerkDefinition", bonus["sandboxPerkHash"])
+                    display = (perk or {}).get("displayProperties") or {}
+                    bonuses.append(
+                        {
+                            "pieces": int(bonus["requiredSetCount"]),
+                            "name": display.get("name", ""),
+                            "description": display.get("description", ""),
+                        }
+                    )
+                sets.append(
+                    {
+                        "hash": set_hash,
+                        "name": name,
+                        "items": {int(h) for h in data.get("setItems") or []},
+                        "bonuses": sorted(bonuses, key=lambda b: b["pieces"]),
+                    }
+                )
+            self._armor_sets = sets
+        return self._armor_sets
 
     def search_plugs_by_name(self, query: str, limit: int = 15) -> list[dict[str, Any]]:
         """Search manifest for mods, shaders, ornaments, perks, aspects, fragments by name."""
