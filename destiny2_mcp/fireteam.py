@@ -172,10 +172,35 @@ def summarize_loadout(profile: dict[str, Any], manifest: Any, character_id: str)
     return pieces
 
 
+def summarize_armor_sets(pieces: list[dict[str, Any]], manifest: Any) -> list[dict[str, Any]]:
+    """Count equipped pieces of each armor set and split its bonuses into active and inactive."""
+    result = []
+    for armor_set in manifest.get_armor_sets():
+        count = sum(piece["hash"] in armor_set["items"] for piece in pieces)
+        if count:
+            bonuses = armor_set["bonuses"]
+            result.append(
+                {
+                    "name": armor_set["name"],
+                    "hash": armor_set["hash"],
+                    "piecesEquipped": count,
+                    "activeBonuses": [b for b in bonuses if b["pieces"] <= count],
+                    "inactiveBonuses": [b for b in bonuses if b["pieces"] > count],
+                }
+            )
+    return result
+
+
 def _match_notes(
-    pieces: list[dict[str, Any]], notes: dict[str, dict[str, Any]]
-) -> tuple[set[str], dict[str, list[str]]]:
-    """Return (item notes present, {mechanic: [items that provide it]}), following kind_of one level."""
+    pieces: list[dict[str, Any]],
+    armor_sets: list[dict[str, Any]],
+    notes: dict[str, dict[str, Any]],
+) -> tuple[set[str], dict[str, list[str]], dict[str, str]]:
+    """Return (item notes present, {mechanic: [items that provide it]}, {partial set note: caveat}).
+
+    Mechanics follow kind_of one level. Set notes don't say which bonus provides what, so a set
+    with only some bonuses active counts as present but isn't credited with any mechanic.
+    """
     hashes: set[int] = set()
     names: set[str] = set()
     for piece in pieces:
@@ -183,20 +208,34 @@ def _match_notes(
             hashes.add(entry["hash"])
             names.add(entry["name"].lower())
 
+    active_sets = {s["hash"]: s for s in armor_sets if s["activeBonuses"]}
     present: set[str] = set()
     mechanics: dict[str, list[str]] = {}
+    partial: dict[str, str] = {}
     for title, note in notes.items():
         if note.get("type") != "item":
             continue
         note_hashes = {int(h) for h in note.get("hashes") or []}
-        if not (note_hashes & hashes or str(note.get("name", title)).lower() in names):
+        if note.get("category") == "armor set":
+            armor_set = next((active_sets[h] for h in note_hashes if h in active_sets), None)
+            if not armor_set:
+                continue
+            if armor_set["inactiveBonuses"]:
+                present.add(title)
+                active = ", ".join(b["name"] for b in armor_set["activeBonuses"])
+                partial[title] = (
+                    f"Only {armor_set['piecesEquipped']} {title} pieces are equipped (active: {active}). "
+                    "Check that this doesn't need a bonus with more pieces."
+                )
+                continue
+        elif not (note_hashes & hashes or str(note.get("name", title)).lower() in names):
             continue
         present.add(title)
         for mechanic in _links(note, "provides"):
             for provided in (mechanic, *_links(notes.get(mechanic, {}), "kind_of")):
                 if title not in mechanics.setdefault(provided, []):
                     mechanics[provided].append(title)
-    return present, mechanics
+    return present, mechanics, partial
 
 
 def analyze_team(
@@ -212,12 +251,14 @@ def analyze_team(
     players = []
     present: dict[str, set[str]] = {}
     mechanics: dict[str, dict[str, list[str]]] = {}
+    partial_sets: dict[str, dict[str, str]] = {}
     champions: dict[str, list[str]] = {}
 
     for guardian in guardians:
         name, cid, profile = guardian["player"], guardian["characterId"], guardian["profile"]
         pieces = summarize_loadout(profile, manifest, cid)
-        present[name], mechanics[name] = _match_notes(pieces, notes)
+        armor_sets = summarize_armor_sets(pieces, manifest)
+        present[name], mechanics[name], partial_sets[name] = _match_notes(pieces, armor_sets, notes)
         prep = check_champion_and_dungeon_prep(
             profile,
             manifest,
@@ -239,6 +280,7 @@ def analyze_team(
                     {"name": p["name"], "tier": p["tier"], "plugs": [x["name"] for x in p["plugs"]]}
                     for p in pieces
                 ],
+                "armorSets": armor_sets,
                 "armorStatTotals": prep["survivability"]["armorStatTotals"],
                 "championSources": prep["champions"]["sources"],
                 "surgeAlignment": prep["surgeAlignment"],
@@ -280,6 +322,12 @@ def analyze_team(
         if not all(holders.values()):
             continue
         complete = [n for n in present if all(n in who for who in holders.values())]
+        checks = [
+            f"{n}: {partial_sets[n][part]}"
+            for part, who in holders.items()
+            for n in who
+            if part in partial_sets[n]
+        ]
         interactions.append(
             {
                 "title": title,
@@ -289,6 +337,7 @@ def analyze_team(
                 "scope": "one player" if complete else "split across players",
                 "players": complete or holders,
                 "details": note["body"],
+                **({"setPieceChecks": checks} if checks else {}),
             }
         )
 
@@ -307,6 +356,8 @@ def analyze_team(
             "effect applies to teammates (debuffs on enemies usually do, self buffs usually don't).",
             "Only gear with a note in vault/Knowledge/ appears under provides, unmetNeeds and "
             "interactions. An absence there means no note, not no synergy.",
+            "Armor sets with an inactive bonus are not counted under provides or mechanics, because notes "
+            "don't say which bonus gives what. Read activeBonuses to see what the player really has.",
             "Before suggesting a swap, use search_inventory with the player argument to confirm they own the item. "
             "You can only move or equip gear on your own account.",
         ],

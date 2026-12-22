@@ -15,6 +15,7 @@ ITEMS = {
     3: {"name": "Weakening Aspect", "description": ""},
     4: {"name": "Overload Rifle", "breakerType": 2},
     5: {"name": "Blade", "tierTypeName": "Exotic"},
+    **{n: {"name": f"Guard piece {n}"} for n in (11, 12, 13, 14)},
 }
 
 NOTES = {
@@ -24,6 +25,13 @@ NOTES = {
     "Blade hits weakened targets harder": {
         "type": "interaction", "kind": "combo", "status": "active", "confidence": "claimed",
         "involves": ["[[Blade]]", "[[Void Debuff]]"], "body": "Combo text.",
+    },
+    "Guard": {
+        "type": "item", "category": "armor set", "hashes": [900], "provides": ["[[Resist]]"], "body": "",
+    },
+    "Guard helps Blade": {
+        "type": "interaction", "kind": "combo", "status": "active", "confidence": "claimed",
+        "involves": ["[[Blade]]", "[[Guard]]"], "body": "Set text.",
     },
     "Old combo": {
         "type": "interaction", "kind": "combo", "status": "disproved",
@@ -38,6 +46,17 @@ class FakeManifest:
 
     def get_stat_name(self, stat_hash):
         return str(stat_hash)
+
+    def get_armor_sets(self):
+        return [
+            {
+                "hash": 900, "name": "Guard", "items": {11, 12, 13, 14},
+                "bonuses": [
+                    {"pieces": 2, "name": "Small", "description": ""},
+                    {"pieces": 4, "name": "Big", "description": ""},
+                ],
+            }
+        ]
 
     async def ensure_loaded(self, force=False):
         return {}
@@ -149,6 +168,32 @@ class FireteamTests(unittest.TestCase):
         combo = team["interactions"][0]
         self.assertEqual(combo["scope"], "split across players")
         self.assertEqual(combo["players"], {"Blade": ["Friend"], "Void Debuff": ["You"]})
+
+    def analyze_with_set_pieces(self, count):
+        armor = [(11, "helmet", []), (12, "gauntlets", []), (13, "chest", []), (14, "legs", [])]
+        profile = make_profile((5, "power", []), *armor[:count])
+        report = fireteam.analyze_team(
+            [{"player": "You", "characterId": "c", "profile": profile}], FakeManifest(), NOTES
+        )
+        combos = [i for i in report["team"]["interactions"] if i["title"] == "Guard helps Blade"]
+        return report["players"][0], combos
+
+    def test_one_set_piece_activates_nothing(self):
+        player, combos = self.analyze_with_set_pieces(1)
+        self.assertEqual(player["armorSets"][0]["activeBonuses"], [])
+        self.assertEqual(combos, [])
+
+    def test_partial_set_flags_combos_and_is_not_credited_with_mechanics(self):
+        player, combos = self.analyze_with_set_pieces(2)
+        self.assertEqual([b["name"] for b in player["armorSets"][0]["activeBonuses"]], ["Small"])
+        self.assertNotIn("Resist", player["provides"])
+        self.assertIn("Only 2 Guard pieces", combos[0]["setPieceChecks"][0])
+
+    def test_full_set_provides_its_mechanics(self):
+        player, combos = self.analyze_with_set_pieces(4)
+        self.assertEqual(player["armorSets"][0]["inactiveBonuses"], [])
+        self.assertEqual(player["provides"], {"Resist": ["Guard"]})
+        self.assertNotIn("setPieceChecks", combos[0])
 
     def test_real_knowledge_base_loads(self):
         notes = fireteam.load_knowledge()
