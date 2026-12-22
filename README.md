@@ -22,7 +22,35 @@ A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server 
 
 ---
 
-## Setup Guide (~5 minutes)
+## Quick Install
+
+You don't need Python or git installed.
+
+**Windows** — open PowerShell and run:
+
+```powershell
+irm https://raw.githubusercontent.com/nomax12/destiny2-mcp/main/install.ps1 | iex
+```
+
+**macOS / Linux** — open a terminal and run:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/nomax12/destiny2-mcp/main/install.sh | bash
+```
+
+It installs to `destiny2-mcp` in your home folder, then walks you through:
+
+1. **Creating your own free Bungie API key.** It opens the page and tells you what to enter.
+2. **Logging in to Bungie.** After you approve, your browser lands on an `example.com` page. Copy that page's full address and paste it into the window.
+3. **Connecting Claude.** It adds the server to the Claude desktop app and Claude Code if you have them. Your other MCP servers are kept.
+
+Then fully quit and reopen Claude. Run the same command again to update, or to pick up where you left off. To install somewhere else, set `DESTINY2_MCP_DIR` first.
+
+---
+
+## Manual Setup
+
+Use this if you'd rather do each step yourself, or you use another AI app.
 
 ### 1. Clone & install dependencies
 
