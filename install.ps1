@@ -32,8 +32,12 @@
             Invoke-WebRequest -UseBasicParsing "$repo/archive/$ref.zip" -OutFile (Join-Path $tmp 'src.zip')
             Expand-Archive (Join-Path $tmp 'src.zip') (Join-Path $tmp 'src')
             $src = (Get-ChildItem (Join-Path $tmp 'src'))[0].FullName
-            New-Item -ItemType Directory $dir -Force | Out-Null
-            Get-ChildItem $src -Force | Copy-Item -Destination $dir -Recurse -Force
+            # Copy file by file so an update merges into existing folders on every PowerShell version.
+            foreach ($file in Get-ChildItem $src -Recurse -File -Force) {
+                $target = Join-Path $dir $file.FullName.Substring($src.Length + 1)
+                New-Item -ItemType Directory (Split-Path $target) -Force | Out-Null
+                Copy-Item -LiteralPath $file.FullName -Destination $target -Force
+            }
         }
         finally { Remove-Item $tmp -Recurse -Force }
     }
@@ -62,6 +66,6 @@
     & $uv pip install --quiet --python $venv -r (Join-Path $dir 'requirements.txt')
     Assert-Ok 'Dependency install (if Claude is open, quit it fully and try again)'
 
-    & $uv run --no-project --python $venv python (Join-Path $dir 'setup_wizard.py')
+    & (Join-Path $venv 'Scripts\python.exe') (Join-Path $dir 'setup_wizard.py')
     if ($LASTEXITCODE -ne 0) { Write-Warning 'Setup did not finish. Run the same command again to continue.' }
 }

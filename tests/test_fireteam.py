@@ -181,6 +181,13 @@ class ServerToolTests(unittest.TestCase):
         self.assertEqual([p["player"] for p in out["players"]], ["You", "Friend#0042"])
         self.assertEqual(out["unavailable"], [])
 
+    def test_named_teammates_reuse_the_loaded_party(self):
+        client = self.server._client
+        with mock.patch.object(client, "get_profile", wraps=client.get_profile) as get_profile:
+            out = self.call("analyze_fireteam", players=["Friend"])
+        self.assertEqual([p["player"] for p in out["players"]], ["You", "Friend#0042"])
+        self.assertEqual(get_profile.call_count, 1)
+
     def test_error_messages_reach_the_assistant(self):
         with self.assertRaisesRegex(ToolError, "not in your fireteam"):
             asyncio.run(self.server.mcp.call_tool("get_equipped", {"player": "Stranger"}))

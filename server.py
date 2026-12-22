@@ -1066,7 +1066,7 @@ async def _load_fireteam(
 
     async def _load(name: str, member: dict[str, Any] | None) -> dict[str, Any]:
         if member is None:
-            target = await resolve_player(_client, name)
+            target = await resolve_player(_client, name, party)
         else:
             target = await resolve_member(_client, member)
         profile = own

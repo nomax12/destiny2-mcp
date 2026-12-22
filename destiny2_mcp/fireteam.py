@@ -87,8 +87,13 @@ async def resolve_member(client: Any, member: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def resolve_player(client: Any, player: str) -> dict[str, Any]:
-    """Resolve a fireteam member's name, or any player's full Bungie name (Name#1234)."""
+async def resolve_player(
+    client: Any, player: str, party: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
+    """Resolve a fireteam member's name, or any player's full Bungie name (Name#1234).
+
+    Pass party when it's already loaded, to save fetching it again.
+    """
     query = player.strip()
     full_name = BUNGIE_NAME_RE.match(query)
     if full_name:
@@ -103,7 +108,8 @@ async def resolve_player(client: Any, player: str) -> dict[str, Any]:
             "bungieName": bungie_name(card) or query,
         }
 
-    party = party_members(await client.get_profile([TRANSITORY_COMPONENT]))
+    if party is None:
+        party = party_members(await client.get_profile([TRANSITORY_COMPONENT]))
     wanted = query.lower()
     matches = [m for m in party if m["displayName"].lower() == wanted]
     matches = matches or [m for m in party if wanted in m["displayName"].lower()]
