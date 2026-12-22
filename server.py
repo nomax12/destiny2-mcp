@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
 
 from destiny2_mcp.activity_prep import check_champion_and_dungeon_prep
 from destiny2_mcp.build_library import (
@@ -28,6 +30,17 @@ from destiny2_mcp.dim_loadouts import (
     load_dim_loadouts,
     summarize_dim_loadout,
 )
+from destiny2_mcp.fireteam import (
+    TRANSITORY_COMPONENT,
+    active_character,
+    analyze_team,
+    class_name,
+    load_knowledge,
+    party_members,
+    privacy_notes,
+    resolve_member,
+    resolve_player,
+)
 from destiny2_mcp.manifest import ManifestStore
 from destiny2_mcp.postmaster import (
     inspect_postmaster,
@@ -44,7 +57,20 @@ from destiny2_mcp.stats import (
 from destiny2_mcp.vault_cleaner import analyze_vault
 from destiny2_mcp.vendors import inspect_vendors
 
-mcp = MCPServer("destiny2")
+
+class DestinyServer(MCPServer):
+    """Passes our own error messages to the assistant; the SDK hides any exception but ToolError."""
+
+    async def call_tool(self, *args: Any, **kwargs: Any) -> Any:
+        try:
+            return await super().call_tool(*args, **kwargs)
+        except UnexpectedToolError as exc:
+            if isinstance(exc.__cause__, RuntimeError):
+                raise ToolError(str(exc.__cause__)) from exc
+            raise
+
+
+mcp = DestinyServer("destiny2")
 
 _settings = load_settings()
 _client = BungieClient(_settings)
@@ -57,6 +83,16 @@ def _json(data: Any) -> str:
 
 async def _ensure_manifest() -> None:
     await _manifest.ensure_loaded(force=False)
+
+
+async def _load_profile(components: list[int], player: str = "") -> dict[str, Any]:
+    """Fetch your own profile, or a teammate's when player is given."""
+    if player.strip().lower() in ("", "me", "self"):
+        return await _client.get_profile(components)
+    target = await resolve_player(_client, player)
+    return await _client.get_player_profile(
+        target["membershipType"], target["membershipId"], components
+    )
 
 
 async def _resolve_character(
@@ -144,14 +180,15 @@ async def get_characters() -> str:
 
 
 @mcp.tool()
-async def get_equipped(character: str = "active") -> str:
+async def get_equipped(character: str = "active", player: str = "") -> str:
     """Show all currently equipped gear, subclass, perks, mods, and armor stats on a character.
 
     Args:
         character: 'titan', 'hunter', 'warlock', 'active' (most recently played), or a characterId.
+        player: Optional teammate to inspect instead of you: a fireteam member's name, or any full Bungie name (Name#1234).
     """
     await _ensure_manifest()
-    profile = await _client.get_profile([200, 205, 300, ITEM_STATS_COMPONENT, 305])
+    profile = await _load_profile([200, 205, 300, ITEM_STATS_COMPONENT, 305], player)
     cid, cdata = await _resolve_character(character, profile=profile)
 
     eq_items = ((profile.get("characterEquipment") or {}).get("data") or {}).get(cid, {}).get(
@@ -215,6 +252,7 @@ async def search_inventory(
     perk: str = "",
     min_stat_total: int = 0,
     limit: int = 25,
+    player: str = "",
 ) -> str:
     """Search weapons, armor, and items across all characters, the Vault, and Postmaster.
 
@@ -227,9 +265,12 @@ async def search_inventory(
         perk: Optional partial perk/mod name to filter by (e.g., 'Incandescent', 'Recon').
         min_stat_total: Optional minimum total armor stats (e.g., 65) — filters to armor meeting the threshold.
         limit: Max items to return (default 25).
+        player: Optional teammate to inspect instead of you: a fireteam member's name, or any full Bungie name (Name#1234).
     """
     await _ensure_manifest()
-    profile = await _client.get_profile([102, 200, 201, 205, 300, ITEM_STATS_COMPONENT, 305])
+    profile = await _load_profile(
+        [102, 200, 201, 205, 300, ITEM_STATS_COMPONENT, 305], player
+    )
     chars = (profile.get("characters") or {}).get("data") or {}
     instances = ((profile.get("itemComponents") or {}).get("instances") or {}).get("data") or {}
     sockets_map = ((profile.get("itemComponents") or {}).get("sockets") or {}).get("data") or {}
@@ -327,7 +368,10 @@ async def search_inventory(
         if len(results) >= limit:
             break
 
-    return _json({"count": len(results), "items": results})
+    out: dict[str, Any] = {"count": len(results), "items": results}
+    if notes := privacy_notes(profile, ("profileInventory", "characterInventories")):
+        out["privacyNotes"] = notes
+    return _json(out)
 
 
 @mcp.tool()
@@ -406,14 +450,15 @@ async def equip_items(
 
 
 @mcp.tool()
-async def list_ingame_loadouts(character: str = "active") -> str:
+async def list_ingame_loadouts(character: str = "active", player: str = "") -> str:
     """List all saved in-game Destiny 2 loadout slots for a character.
 
     Args:
         character: 'titan', 'hunter', 'warlock', 'active', or a characterId.
+        player: Optional teammate to inspect instead of you: a fireteam member's name, or any full Bungie name (Name#1234).
     """
     await _ensure_manifest()
-    profile = await _client.get_profile([200, 206, 102, 201, 205])
+    profile = await _load_profile([200, 206, 102, 201, 205], player)
     cid, cdata = await _resolve_character(character, profile=profile)
 
     # Build quick lookup from itemInstanceId -> itemHash across account
@@ -464,13 +509,16 @@ async def list_ingame_loadouts(character: str = "active") -> str:
             }
         )
 
-    return _json(
-        {
-            "character": CLASS_NAMES.get(int(cdata.get("classType", 3)), cid),
-            "characterId": cid,
-            "loadouts": out,
-        }
-    )
+    result: dict[str, Any] = {
+        "character": CLASS_NAMES.get(int(cdata.get("classType", 3)), cid),
+        "characterId": cid,
+        "loadouts": out,
+    }
+    if notes := privacy_notes(
+        profile, ("characterLoadouts", "profileInventory", "characterInventories")
+    ):
+        result["privacyNotes"] = notes
+    return _json(result)
 
 
 @mcp.tool()
@@ -782,6 +830,7 @@ async def get_build(name: str) -> str:
 async def check_build_readiness(
     name: str,
     character: str = "active",
+    player: str = "",
 ) -> str:
     """Compare a build note from vault/Builds/ against your account inventory and armor stats.
 
@@ -791,6 +840,7 @@ async def check_build_readiness(
     Args:
         name: Build name or partial name (from list_builds).
         character: 'titan', 'hunter', 'warlock', 'active', or a characterId.
+        player: Optional teammate to inspect instead of you: a fireteam member's name, or any full Bungie name (Name#1234).
     """
     parsed = find_build(name)
     if not parsed:
@@ -800,7 +850,9 @@ async def check_build_readiness(
         )
 
     await _ensure_manifest()
-    profile = await _client.get_profile([102, 200, 201, 205, 300, ITEM_STATS_COMPONENT, 305])
+    profile = await _load_profile(
+        [102, 200, 201, 205, 300, ITEM_STATS_COMPONENT, 305], player
+    )
     cid, cdata = await _resolve_character(character, profile=profile)
     class_type = int(cdata.get("classType", 3))
 
@@ -811,6 +863,8 @@ async def check_build_readiness(
         character_id=cid,
         class_type=class_type,
     )
+    if notes := privacy_notes(profile, ("profileInventory", "characterInventories")):
+        report["privacyNotes"] = notes + ["Pieces listed as missing may be owned but hidden."]
     return _json(report)
 
 
@@ -998,6 +1052,138 @@ async def check_dungeon_prep(
         activity_surge=activity_surge,
         activity_name=activity_name,
     )
+    return _json(report)
+
+
+async def _load_fireteam(
+    components: list[int], players: list[str] | None = None
+) -> tuple[list[dict[str, Any]], list[dict[str, str]], dict[str, Any]]:
+    """Return (guardians, unavailable, your transitory data). You are always the first guardian."""
+    own = await _client.get_profile([*components, TRANSITORY_COMPONENT])
+    _, own_id = await _client.get_primary_membership()
+    transitory = (own.get("profileTransitoryData") or {}).get("data") or {}
+    party = party_members(own)
+
+    async def _load(name: str, member: dict[str, Any] | None) -> dict[str, Any]:
+        if member is None:
+            target = await resolve_player(_client, name)
+        else:
+            target = await resolve_member(_client, member)
+        profile = own
+        if target["membershipId"] != own_id:
+            profile = await _client.get_player_profile(
+                target["membershipType"], target["membershipId"], components
+            )
+        cid, character = active_character(profile)
+        return {
+            "player": target["bungieName"],
+            "membershipId": target["membershipId"],
+            "isLeader": bool(target.get("isLeader")),
+            "characterId": cid,
+            "character": character,
+            "profile": profile,
+        }
+
+    if players:
+        wanted: list[tuple[str, dict[str, Any] | None]] = [(p, None) for p in players]
+    else:
+        wanted = [(m["displayName"], m) for m in party if m["membershipId"] != own_id]
+    loaded = await asyncio.gather(*(_load(n, m) for n, m in wanted), return_exceptions=True)
+
+    cid, character = active_character(own)
+    guardians = [
+        {
+            "player": "You",
+            "membershipId": own_id,
+            "isLeader": any(m["isLeader"] for m in party if m["membershipId"] == own_id),
+            "characterId": cid,
+            "character": character,
+            "profile": own,
+        }
+    ]
+    unavailable = []
+    seen = {own_id}
+    for (name, _), result in zip(wanted, loaded):
+        if isinstance(result, BaseException):
+            unavailable.append({"player": name, "reason": str(result)})
+        elif result["membershipId"] not in seen:
+            seen.add(result["membershipId"])
+            guardians.append(result)
+    return guardians, unavailable, transitory
+
+
+@mcp.tool()
+async def get_fireteam() -> str:
+    """List who is in your current fireteam: Bungie name, class, power, and whether their vault is visible.
+
+    Works while you are online in Destiny 2, including mid-activity. Matchmade players outside your
+    fireteam are not listed by Bungie. To see a teammate's gear, pass their name as `player` to
+    get_equipped, search_inventory, list_ingame_loadouts or check_build_readiness.
+    """
+    guardians, unavailable, transitory = await _load_fireteam([102, 200, 201, 206])
+    out: dict[str, Any] = {
+        "online": bool(transitory),
+        "currentActivity": transitory.get("currentActivity"),
+        "fireteam": [
+            {
+                "player": g["player"],
+                "isLeader": g["isLeader"],
+                "class": class_name(g["character"]),
+                "light": g["character"].get("light"),
+                "characterId": g["characterId"],
+                "privacyNotes": privacy_notes(
+                    g["profile"], ("profileInventory", "characterInventories", "characterLoadouts")
+                ),
+            }
+            for g in guardians
+        ],
+        "unavailable": unavailable,
+    }
+    if not transitory:
+        out["note"] = (
+            "Bungie reports no live session for you. Its fireteam data can lag by a minute or so after "
+            "you log in. You can still compare builds by passing full Bungie names to analyze_fireteam."
+        )
+    return _json(out)
+
+
+@mcp.tool()
+async def analyze_fireteam(
+    players: list[str] | None = None,
+    required_champions: list[str] | None = None,
+    activity_surge: str = "",
+    activity_name: str = "",
+) -> str:
+    """Compare your equipped build with your teammates' and find synergies, overlaps and gaps.
+
+    Returns each player's equipped gear, perks, mods and armor stats, plus team Champion coverage, the
+    mechanics each build provides, and matching combos/conflicts from the knowledge base. Use it to
+    suggest changes for every player, not only the account owner.
+
+    Args:
+        players: Optional teammates to compare with: fireteam names or full Bungie names (Name#1234). Defaults to your whole current fireteam.
+        required_champions: Optional Champion types in the activity, e.g. ['Barrier', 'Overload']. Defaults to all three.
+        activity_surge: Optional elemental surge, e.g. 'Solar'.
+        activity_name: Optional label for the activity.
+    """
+    await _ensure_manifest()
+    guardians, unavailable, _ = await _load_fireteam(
+        [200, 205, 300, ITEM_STATS_COMPONENT, 305], players
+    )
+    report = analyze_team(
+        guardians,
+        _manifest,
+        load_knowledge(),
+        required_champions=required_champions,
+        activity_surge=activity_surge,
+        activity_name=activity_name,
+    )
+    report["unavailable"] = unavailable
+    if len(guardians) == 1:
+        report["note"] = (
+            "No teammates were loaded, so this covers only you. Pass full Bungie names in `players` "
+            "if Bungie isn't listing your fireteam yet."
+        )
     return _json(report)
 
 

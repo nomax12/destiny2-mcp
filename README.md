@@ -11,6 +11,7 @@ A local [Model Context Protocol (MCP)](https://modelcontextprotocol.io/) server 
 - **Vault Cleaner & Lock Management** (`analyze_vault_cleaner`, `set_item_lock`) — reports Vault capacity, groups duplicate weapons/armor side by side with perks & stats, flags unlocked low-stat legendary armor, and lets you lock keepers or unlock shard candidates
 - **Vendor Roll & Build Library Checker** (`check_vendors`) — inspects Banshee-44, Ada-1, Xûr, and other vendors with rolled perks/stats and highlights items wanted by saved builds in `vault/Builds/`
 - **Champion & Dungeon Prep Checker** (`check_dungeon_prep`) — audits your equipped loadout for Anti-Barrier/Overload/Unstoppable coverage (intrinsic breakers, perks/artifact mods, subclass verbs), elemental surge alignment, chest resist mods, and orb/sustain mods
+- **Fireteam builds & synergy** (`get_fireteam`, `analyze_fireteam`) — sees who is in your fireteam (even mid-activity), compares everyone's equipped builds, and reports team Champion coverage, overlaps, and combos or conflicts from the knowledge base. `get_equipped`, `search_inventory`, `list_ingame_loadouts` and `check_build_readiness` also take a `player` to look at a teammate
 - **Transfer gear anywhere** (`transfer_item`) — automatically handles Postmaster pulls and multi-hop transfers (Character A → Vault → Character B). **Works even mid-raid / mid-activity!**
 - **Equip items & in-game loadouts** (`equip_items`, `list_ingame_loadouts`, `equip_ingame_loadout`)
 - **Swap mods, shaders, ornaments & subclass aspects/fragments** (`get_item_sockets`, `search_mods_and_plugs`, `swap_socket_plug`)
@@ -120,6 +121,31 @@ Add this to your MCP config file (for **Antigravity**: `~/.gemini/config/mcp_con
 ```
 
 Restart or refresh your MCP servers, and you're live!
+
+---
+
+#### Claude Code, in every project
+
+Claude Code keeps its own MCP list. `--scope user` makes the server available in all your projects on that computer:
+
+```powershell
+claude mcp add --scope user destiny2 -- "C:\path\to\destiny2-mcp\.venv\Scripts\python.exe" "C:\path\to\destiny2-mcp\server.py"
+```
+
+Run `claude mcp list` to check that it connects. This covers the CLI and the Code tab in the Claude desktop app. Regular chats in the desktop app use `claude_desktop_config.json` above instead (**Settings → Developer → Edit Config**).
+
+This is a local server, so claude.ai on the web and cloud sessions cannot reach it.
+
+---
+
+## Fireteam Builds
+
+Ask *"Look at my fireteam and suggest changes so our builds work together"* while you are in game.
+
+- **Equipped gear is always visible.** You can see a teammate's weapons, armor, perks, mods and subclass without any setup on their side.
+- **Vault, unequipped items and saved loadouts depend on their privacy settings.** For suggestions from gear they own but aren't wearing, they need to allow others to see their non-equipped inventory in their Bungie.net privacy settings. The tools say when something is hidden.
+- **Only your fireteam is listed.** Bungie doesn't expose matchmade players during an activity. For anyone else, use their full Bungie name, such as `Guardian#1234`.
+- **You can only change your own gear.** Suggestions for teammates are for them to apply.
 
 ---
 

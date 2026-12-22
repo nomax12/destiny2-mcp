@@ -16,6 +16,12 @@ Rules for any AI assistant working with builds in `vault/`. The formats are defi
 
 `official` and `tested` facts outrank Clarity, and Clarity outranks `claimed` facts. If `official` and `tested` disagree, report both. When an answer uses Clarity's data, say so and link https://d2clarity.com.
 
+## Fireteam builds
+
+1. Start with `analyze_fireteam`, then follow the steps above for each player's build.
+2. Suggest changes for every player, not only the account owner. Confirm a teammate owns an item with `search_inventory(player=...)` before suggesting it. If their inventory is hidden, say the suggestion is unchecked.
+3. An interaction marked `split across players` is a lead. Say whether the official text supports it applying to teammates; if that is unclear, tell the player it needs testing.
+
 ## Adding knowledge
 
 - Create item and mechanic notes with `python tools/kb_item.py "<exact name>"`. Never edit text between the `official` markers.
